@@ -60,8 +60,9 @@ function fold(list){
    O[e.o]=x;s.out.push(x);const l={t:e.t,by:e.by,x:"Power off at "+hm(e.at),y:"",o:x.id};s.log.push(l);x.log.push(l)}});
  now.forEach(e=>{
   const o=e.o&&O[e.o],L=(x,y)=>{const l={t:e.t,by:e.by,x,y:y||"",o:o?o.id:""};s.log.push(l);if(o)o.log.push(l)};
-  if(e.k==="add"){const r=R[e.n];if(r){if(e.f&&!e.place){r.f=e.f;L(`Danger report ${e.n} is on ${FN[e.f].name} feeder`)}if(e.place){r.place=e.place;r.f=e.f||PF[e.place]||r.f}if(e.note)r.note=e.note}return}
-  if(e.k==="seen"){const r=R[e.n];if(r&&r.seen==null){r.seen=e.t;L(`Danger report ${e.n} checked`)}return}
+  if(e.k==="add"){const r=R[e.n];if(r){if(e.f&&!e.place){r.f=e.f;L(`Danger report ${e.n} is on ${FN[e.f].name} feeder`)}if(e.place){r.place=e.place;r.f=e.f||PF[e.place]||r.f}if(e.note&&!r.note.includes(e.note))r.note=(r.note?r.note.replace(/[.\s]+$/,"")+". ":"")+e.note;
+   if(r.kind==="danger"&&r.done==null&&r.seen!=null&&e.by==="Customer"&&(e.place||e.note)){r.seen=null;L(`Danger report ${e.n} has new details, so check it again`)}}return}
+  if(e.k==="seen"){const r=R[e.n];if(r&&r.seen==null){r.seen=e.t;r.seen1=r.seen1??e.t;L(`Danger report ${e.n} checked`)}return}
   if(e.k==="done"){const r=R[e.n];if(r&&r.done==null){r.done=e.t;r.how=e.how}return}
   if(e.k==="note"){s.notes.push({t:e.t,by:e.by,x:e.x});return L("Note: "+e.x)}
   if(!o)return;
@@ -139,5 +140,5 @@ function figures(s,from,to,now){
  return{old,all,un,big,brief,plan,faults,rep,dan,ens,planEns:sum(plan,o=>kwh(o,now)),money:ens*cfg.rate,open:all.filter(isOff),oldKwh:old.filter(o=>o.type!=="planned").reduce((t,o)=>t+o.kw*Math.max(0,Math.min(o.on==null?now:o.on,to,now)-from)/H,0),longest:[...big].sort((a,b)=>mins(b,now)-mins(a,now))[0]||null,
   saifi:ci/CUSTS,saidi:cm/CUSTS,caidi:ci?cm/ci:0,ci,cm,byF:group(un,o=>FN[o.f].name,o=>kwh(o,now)),byC:group(big,o=>CN[o.cause]||"Not recorded",()=>1),
   send:avg(faults,gap("off","sent")),find:avg(faults,gap("sent","found")),mend:avg(faults,gap("found","on")),rpt:repeats(s,from,to),
-  missing:un.filter(o=>gaps(o).length),byCh:group(rep,r=>CH[r.ch],()=>1),byK:group(rep,r=>KIND[r.kind],()=>1),danSee:avg(dan,r=>r.seen!=null?(r.seen-r.t)/MIN:null)}}
+  missing:un.filter(o=>gaps(o).length),byCh:group(rep,r=>CH[r.ch],()=>1),byK:group(rep,r=>KIND[r.kind],()=>1),danSee:avg(dan,r=>r.seen1!=null?(r.seen1-r.t)/MIN:null)}}
 return{cfg,MIN,H,DAY,F,FN,PLACES,PF,CUSTS,CAUSES,CN,TYPES,TN,RELAYS,STEPS,SN,CH,KIND,REQS,hm,ymd,day0,dShort,dLong,when,dhm,typed,nf,word,many,span,MON,WD,D,clean,fold,isOff,isOpen,mins,kwh,name,pubName,nextStep,evOf,dangers,newDanger,crewFirst,why,order,clash,gaps,groups,repeats,lookFirst,told,notice,notices,nextUp,words,findPlace,feederIn,fits,figures,sos,hide,S}});

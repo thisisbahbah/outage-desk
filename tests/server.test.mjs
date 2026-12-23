@@ -1,7 +1,7 @@
 /* node --test tests/*.test.mjs        The server, with the chat companies played by a stand-in. Nothing here goes out to the internet. */
 import test from "node:test"; import assert from "node:assert/strict"; import {createHmac} from "node:crypto";
 import {handle, morning, tidy} from "../server/desk-server.mjs";
-import {poll} from "../serve.mjs"; import CFG from "../docs/shared/config.js"; import makeDesk from "../docs/shared/desk.js"; import Out from "../docs/shared/export.js"; import jspdf from "jspdf"; import font from "../docs/live/vendor/font.js";
+import {poll} from "../serve.mjs"; import makeBot from "../docs/shared/bot.js"; import CFG from "../docs/shared/config.js"; import makeDesk from "../docs/shared/desk.js"; import Out from "../docs/shared/export.js"; import jspdf from "jspdf"; import font from "../docs/live/vendor/font.js";
 const D = makeDesk(CFG), T0 = Date.parse("2026-12-23T09:00:00Z");
 function desk(extra = {}) {
   const m = new Map(), sent = []; let t = T0;
@@ -84,3 +84,17 @@ test("a note from a payment company: a plain one is quiet, one that tells of dan
   assert.equal((await post({number: w.number, note: "Near the gate"})).j.number, w.number); assert.equal(alerts(), 2);
   await post({ref: "quiet-2", danger: "N", place: "Olive Way", note: "The pole has fallen"}); assert.equal(alerts(), 3);
   assert.equal((await post({number: 999999, note: "x"})).s, 404); });
+const HOTS = ["transformer is smoking", "cable lying across the road", "the meter is burnt", "my meter shocks me", "flames from the pole", "electrocution at the shop", "tree on the line", "the pole is leaning", "the socket burst", "he fainted near the pole", "wire don fall", "gate is shocking people"], COOL = ["fuse blown", "no light since morning", "light is dim", "half of my house is off", "long line at the shop", "my token did not load", "when will power come back", "thank you", "low voltage", "the whole street is off"];
+test("danger words: twelve that must be caught, ten ordinary messages that must not", () => { for (const x of HOTS) assert.ok(makeBot(D).hot(x), x); for (const x of COOL) assert.ok(!makeBot(D).hot(x), x); });
+test("a payment company: danger however it is written, a new danger after a check, notes kept, and the first report still answered", async () => {
+  const d = desk(); d.go(86400 * 10); await d.call("/hook/telegram", {h: {"X-Telegram-Bot-Api-Secret-Token": "tg-secret"}, b: {update_id: 1, message: {chat: {id: 1, type: "private"}, text: "/staff test-desk-key"}}}); d.sent.length = 0;
+  const h = {"X-Partner-Key": "partner-key", "X-NF-Client-Connection-IP": "41.0.0.4"}, post = async b => { d.go(1); return (await d.call("/intake/report", {h, b})).j; }, alerts = () => d.sent.filter(x => x.b && x.b.chat_id === 1).length;
+  const rep = async n => D.fold((await d.call("/api/events", {h: d.KEY})).j.events).byR[n];
+  for (const y of ["Y", "y", "Yes", true, 1, "true"]) { const a = alerts(), n = (await post({ref: "how-" + String(y) + "xx", danger: y, place: "Palm Row"})).number; assert.equal((await rep(n)).kind, "danger", String(y)); assert.equal(alerts(), a + 1); }
+  const n = (await post({ref: "two-notes", danger: "Y", place: "Olive Way", note: "wire down across the road"})).number; assert.equal((await post({number: n, note: "Near the gate"})).number, n); assert.equal((await rep(n)).note, "wire down across the road. Near the gate");
+  await d.ev("seen", {n}); assert.ok((await rep(n)).seen); const n2 = (await post({number: n, note: "another wire is down and sparking"})).number; assert.notEqual(n2, n); assert.equal((await rep(n2)).seen, null); assert.equal((await rep(n2)).place, "Olive Way");
+  await d.ev("done", {n, how: "Made safe"}); assert.notEqual((await post({number: n, note: "the wire has fallen again"})).number, n);
+  const p = (await post({ref: "keep-first", danger: "N", place: "Palm Row"})).number; await post({ref: "keep-first", number: p, note: "sparks from the pole"}); const said = []; for (const k of await d.ctx.store.list("c/partner/")) { const c = await d.ctx.store.get(k); if (c.to === "keep-first") said.push(c.s.last); } assert.deepEqual(said, [p]); });
+test("in a chat, a place sent after staff checked the danger brings it back to be checked", async () => {
+  const d = desk(), rep = async () => D.fold((await d.call("/api/events", {h: d.KEY})).j.events).rep[0]; await tg(d, 1, "transformer is smoking"); let r = await rep(); assert.equal(r.kind, "danger"); await d.ev("seen", {n: r.n}); assert.ok((await rep()).seen); d.go(5);
+  await tg(d, 2, "Cedar Court"); r = await rep(); assert.equal(r.place, "Cedar Court"); assert.equal(r.seen, null); assert.match(r.note, /smoking/); assert.ok(r.seen1); await d.ev("seen", {n: r.n}); assert.ok((await rep()).seen); });
