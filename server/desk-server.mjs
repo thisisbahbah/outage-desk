@@ -38,16 +38,16 @@ async function put(store, e) { await store.set(`e/${pad(e.t)}-${e.id}`, e); retu
 const event = (k, x, by, now) => { const e = D.clean({id: id(), t: now, by, k, ...x}); if (!e) throw new Error("bad event"); return e; };
 
 /* ---------- what customers may do, whichever channel they come from ---------- */
-function customer(store, now, ch, who) {
+function customer(store, now, ch) {
   const st = async () => (await load(store)).state;
   return {
     async report(f) {
       const s = await st(); let n; do { n = 100000 + randomBytes(4).readUInt32BE(0) % 900000; } while (s.byR[n]);
       await put(store, event("rep", {kind: f.kind, place: f.place, f: D.PF[f.place] || (D.FN[f.f] ? f.f : ""), neigh: f.neigh, note: f.note, of: f.of || 0, ch, n}, "Customer", now()));
-      if (f.kind === "danger") await store.alert?.(n, f.place || "", f.note || "", who);
+      if (f.kind === "danger") await store.alert?.(n, f.place || "", f.note || "");
       return {n};
     },
-    async amend(n, f) { await put(store, event("add", {n, ...f}, "Customer", now())); await store.alert?.(n, f.place || "", f.note || "", who); },
+    async amend(n, f) { await put(store, event("add", {n, ...f}, "Customer", now())); await store.alert?.(n, f.place || "", f.note || ""); },
     async close(n, how) { await put(store, event("done", {n, how}, "Customer", now())); },
     async look(n, pg) { const s = await st(), r = s.byR[n]; return r ? {t: D.told(s, r, now(), pg), off: r.done == null} : null; },
     async news(place, pg) { return D.notices(await st(), now(), pg).filter(x => !place || (x.f === D.PF[place] && !x.part && (!x.area || x.area === place))); }
@@ -59,7 +59,7 @@ const MONTH = 30 * D.DAY;
 async function converse(ctx, ch, to, text, key) {
   const k = `c/${ch}/${hash(to)}`, c = (await ctx.store.get(k)) || {s: makeBot(D)({}).fresh(ch), to: String(to), out: []};
   if (c.at && ctx.now() - c.at > 30 * D.MIN && c.s.st !== "back") c.s.st = "menu";
-  const out = await makeBot(D)(customer(ctx.store, ctx.now, ch, hash(to))).say(c.s, text, key);
+  const out = await makeBot(D)(customer(ctx.store, ctx.now, ch)).say(c.s, text, key);
   c.at = ctx.now(); await ctx.store.set(k, c); return out;
 }
 async function sendOut(ctx, ch, to, m) {
@@ -101,9 +101,9 @@ async function body(req, max = 60000) { const t = await req.text(); if (t.length
 export async function handle(req, ctx) {
   const url = new URL(req.url), p = url.pathname.replace(/\/+$/, ""), m = req.method, {env, now} = ctx;
   const ip = req.headers.get("x-nf-client-connection-ip") || ctx.ip || "", slow = () => json({error: "Too many messages from here. Please wait ten minutes. " + D.sos(0)}, 429);
-  const store = {...ctx.store, root: ctx.store, alert: async (n, place, note, who = ip) => {
-    /* one person can set off four alerts in ten minutes. If thirty come from different people, the phones get one line a minute instead. */
-    if (busy("alert " + who, now(), 4)) return; const flood = busy("alerts", now(), 30); if (flood && busy1("flood", now())) return;
+  const store = {...ctx.store, root: ctx.store, alert: async (n, place, note) => {
+    /* one report can set off four alerts in ten minutes. After thirty alerts from all reports, the phones get one line a minute instead. */
+    if (busy("alert " + n, now(), 4)) return; const flood = busy("alerts", now(), 30); if (flood && busy1("flood", now())) return;
     const t = flood ? "More danger reports are arriving. Open the desk now." : `DANGER report ${n}. ${place || "Place to follow"}. ${note}`.trim();
     for (const k of await ctx.store.list("staff/")) { const c = await ctx.store.get(k); if (c) await sendOut(ctx, "telegram", c.to, {t}).catch(() => {}); }
   }};
