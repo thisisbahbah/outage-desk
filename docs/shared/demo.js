@@ -7,8 +7,8 @@ return function(now){const{MIN,DAY,H}=D,ev=[],end=D.day0(D.ymd(now)),last=Date.p
   add(off+2*MIN,"off",{o,f,area,type,relay:rel,at:off,kw,cust,note:""});
   const st=(s,at2,d)=>add(at2+MIN,"step",{o,s,at:at2,loc:"",cause:"",...d});
   if(send!=null){st("sent",off+send*MIN);if(find!=null){st("found",off+(send+find)*MIN,{loc,cause});st("clear",Math.max(off+(send+find+1)*MIN,on-4*MIN))}else if(cause==="C11")st("found",off+(send+10)*MIN,{loc:"",cause}),st("clear",on-2*MIN);else st("found",on-20*MIN,{loc:"",cause:""}),st("clear",on-5*MIN)}
-  if(min>0){st("on",on);st("told",on+(5+Math.floor(rnd()*6))*MIN)}else{st("on",off);st("told",off+3*MIN)}
+  if(type==="planned")st("clear",on-4*MIN);if(min>0){st("on",on);st("told",on+(5+Math.floor(rnd()*6))*MIN)}else{st("on",off);st("told",off+3*MIN)}
   if(min>20&&type!=="planned"){const c=type==="local"?2+Math.floor(rnd()*3):Math.min(9,3+Math.floor(cust/500));for(let j=0;j<c;j++)rep(off+(6+Math.floor(rnd()*Math.max(4,min-8)))*MIN,{kind:"nopower",place:area||pick(pl)},f)}});
- [[3,"CDR","Wire hanging near the gate",1],[12,"OLV","Sparks on the pole by the junction",2],[24,"FIG","Branch on the line behind the hall",7]].forEach(([d,f,note,w])=>{const t=end-(31-d)*DAY+10*H+17*MIN,p=D.PLACES.find(x=>x[1]===f)[0],m=rep(t,{kind:"danger",place:p,note,neigh:""},f);add(t+w*MIN,"seen",{n:m});add(t+95*MIN,"done",{n:m,how:"Crew went and made it safe"})});
+ [[3,rows[0][0],"Wire hanging near the gate",1],[12,rows[3][0],"Sparks on the pole by the junction",2],[24,rows[4][0],"Branch on the line behind the hall",7]].forEach(([d,f,note,w])=>{const t=end-(31-d)*DAY+10*H+17*MIN,p=D.PLACES.find(x=>x[1]===f)[0],m=rep(t,{kind:"danger",place:p,note,neigh:""},f);add(t+w*MIN,"seen",{n:m});add(t+95*MIN,"done",{n:m,how:"Crew went and made it safe"})});
  for(let d=1;d<31;d+=2){const t=end-(31-d)*DAY+(8+Math.floor(rnd()*11))*H,p=pick(D.PLACES),k=rnd()<.65?"nocredit":"request",m=rep(t,{kind:k,place:p[0],neigh:"",note:k==="request"?pick(D.REQS):""},p[1]);if(k==="request"&&d<27)add(t+26*H,"done",{n:m,how:"Customer Service called back"})}
  return ev.map(D.clean).filter(Boolean)}});

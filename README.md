@@ -23,7 +23,7 @@ The record stays on your device. Linked devices pass it through three free servi
 ## What it will not let you do
 
 - Record power back while a crew has not said the line is clear.
-- Record power back while a danger report on that feeder has not been checked.
+- Record power back while a danger report on that feeder has not been checked, or while an unchecked one has no feeder yet.
 - Change a time without a reason. The old time stays in the log.
 - Record a step before the one that must come first, or at a time that has not come yet.
 
@@ -55,7 +55,8 @@ Open http://localhost:8787. Phones on the same Wi-Fi use the laptop's address in
 
 1. At [app.netlify.com/start](https://app.netlify.com/start), choose GitHub, then this repository. Netlify reads `netlify.toml`, so change nothing.
 2. Before you press Deploy, add `DESK_KEY` under Environment variables. Add the Telegram and WhatsApp keys too if you have them. The names are in [`.env.example`](.env.example).
-3. Open the site, then `/live/#setup`, and type the desk key.
+3. New projects start private. Open **Project configuration**, **General**, **Visitor access**, **Project visibility**, and choose **Public**. Then check the link in a private window. The bots cannot reach a private project.
+4. Open the site, then `/live/#setup`, and type the desk key.
 
 A live deploy uses 15 of the free plan's 300 monthly credits, and when the credits run out every site in that Netlify team stops. So after the first deploy, Netlify deploys only when a commit message contains `[server]`. If the team already runs a site that matters, use a separate free team for this one.
 
@@ -78,6 +79,10 @@ Staff who send the bot `/staff` and the desk key get every danger report on thei
 | `GET /intake/report/123456` | Where that report is now |
 | `GET /intake/outbox`, `POST /intake/outbox/sent` `{"ids"}` | “Power is back” messages to pass on, and a tick for those sent |
 
+### What the server keeps
+
+The outage record, and for each chat the WhatsApp number or Telegram chat id, because it cannot answer without one. Those contact details are kept apart from the record, never shown on the desk, and deleted after 30 days. Anything that looks like a phone or meter number is taken out of a report before it is saved.
+
 ## Make it yours
 
 Change [`docs/shared/config.js`](docs/shared/config.js): the name, the feeders, the places, the price and the phone number. Set `sample` to `false` when it is no longer a sample. This repository is public, so do not put a real company's names or records in it until that company agrees in writing.
@@ -86,7 +91,7 @@ Change [`docs/shared/config.js`](docs/shared/config.js): the name, the feeders, 
 
 - **Energy not supplied** is the load before the outage times the hours it lasted.
 - **Sales** are that energy times the price. It is the most it could be, because some of it is bought later.
-- **SAIFI, SAIDI and CAIDI** follow IEEE 1366. Trips shorter than 5 minutes are listed but not counted. Planned work is kept apart.
+- **SAIFI, SAIDI and CAIDI** follow IEEE 1366. Trips of 5 minutes or less are listed but not counted. An outage counts on the day it began. Planned work is kept apart.
 
 Every Excel report has the same sums as live formulas, so you can check them or change the price.
 

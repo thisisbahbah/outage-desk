@@ -83,6 +83,16 @@ async function tellAll(ctx) {
   return n;
 }
 
+/* one address may send 40 reports or chat messages in ten minutes, so nobody can flood the desk or the staff phones */
+const tries = new Map();
+function busy(ip, t) { if (!ip) return false; const l = (tries.get(ip) || []).filter(x => t - x < 6e5); l.push(t); tries.set(ip, l); if (tries.size > 5000) tries.clear(); return l.length > 40; }
+/* contact details are needed only to answer, so they go after 30 days; the marks for messages already read go after three */
+export async function tidy(ctx) {
+  const t = ctx.now(); let n = 0;
+  for (const k of await ctx.store.list("c/")) { const c = await ctx.store.get(k); if (!c || t - (c.at || 0) > MONTH) { await ctx.store.del(k); n++; } }
+  for (const k of await ctx.store.list("seen/")) { const c = await ctx.store.get(k); if (!c || t - c.at > 3 * D.DAY) await ctx.store.del(k); }
+  return n;
+}
 async function body(req, max = 60000) { const t = await req.text(); if (t.length > max) throw Object.assign(new Error("too big"), {status: 413}); return {raw: t, j: t ? JSON.parse(t) : {}}; }
 
 export async function handle(req, ctx) {
@@ -93,6 +103,7 @@ export async function handle(req, ctx) {
   }};
   const cx = {...ctx, store}, staff = (env.DESK_KEY || "").length >= 8 && same(req.headers.get("x-desk-key"), env.DESK_KEY);
   try {
+    if (m === "POST" && (p === "/api/report" || p === "/api/chat") && busy(req.headers.get("x-nf-client-connection-ip") || ctx.ip, now())) return json({error: "Too many reports from here. Wait ten minutes. In danger, call."}, 429);
     if (p === "/api/health") return json({desk: 1, staff: !!env.DESK_KEY, telegram: !!env.TELEGRAM_TOKEN, whatsapp: !!env.WA_TOKEN, partner: !!env.PARTNER_KEY});
     if (p === "/api/public" && m === "GET") { const s = (await load(store)).state, pg = url.searchParams.has("pg"); return json({now: now(), notices: D.notices(s, now(), pg)}); }
     if (p === "/api/report" && m === "POST") {
@@ -164,6 +175,6 @@ export async function handle(req, ctx) {
 export async function morning(ctx, makePdf) {
   const s = (await load(ctx.store)).state, t = ctx.now(), y = D.ymd(t - D.DAY), r = R.R.day.make(s, R.period("day", y, t), t), pdf = makePdf(r); let n = 0;
   for (const k of await ctx.store.list("staff/")) { const c = await ctx.store.get(k); if (!c) continue; const f = new FormData(); f.set("chat_id", String(c.to)); f.set("caption", r.lead); f.set("document", new Blob([pdf], {type: "application/pdf"}), R.file("day", r) + ".pdf"); const q = await ctx.fetch(`https://api.telegram.org/bot${ctx.env.TELEGRAM_TOKEN}/sendDocument`, {method: "POST", body: f}).catch(() => null); if (q && q.ok) n++; }
-  for (const k of await ctx.store.list("seen/")) { const c = await ctx.store.get(k); if (!c || t - c.at > 3 * D.DAY) await ctx.store.del(k); }
+  await tidy(ctx);
   return {sent: n, lead: r.lead};
 }

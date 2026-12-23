@@ -32,15 +32,18 @@ async def main():
         # a danger report through the chat
         await go('chat'); await pg.wait_for_timeout(200); await pg.fill('#in-chat','A wire fell on the road'); await pg.click('.say button'); await pg.wait_for_timeout(150); T('danger asks where','Where is it?' in await tx())
         await pg.fill('#in-chat','Cedar Close by the gate'); await pg.click('.say button'); await pg.wait_for_timeout(150); T('danger place taken','has the location' in await tx()); await shot('4chat',False)
+        # a stranger who reports danger on the form is told to call, and that nobody is watching
+        await go('report'); await pg.evaluate("ACT.again()"); await pg.click('[data-a="set:kind:danger"]'); await pg.fill('#in-place','Palm Gate'); await pg.press('#in-place','Tab'); await pg.keyboard.type('Sparks, call 08031234567'); await pg.click('button.w'); await pg.wait_for_timeout(120); t=await tx(); D112='112' in t and 'Nobody is watching' in t; T('the description is kept after Tab, without the number',await pg.evaluate("S.rep.at(-1).note")=='Sparks, call [number removed]',await pg.evaluate("S.rep.at(-1).note")); await pg.evaluate("add('seen',{n:S.rep.at(-1).n});add('done',{n:S.rep.at(-1).n,how:'test'})")
+        await pg.evaluate("ACT.again()"); await pg.fill('#in-place','cedar'); await pg.click('[data-a="set:credit:No"]'); await pg.click('button.w'); T('half a name asks which one','Which one?' in await tx()); await pg.click('[data-a="place:Cedar Court"]'); await pg.click('button.w'); await pg.wait_for_timeout(100); T('and then it has a feeder',await pg.evaluate("S.rep.at(-1).f")=='CDR')
         # control room
         await go('desk'); T('asks who','Who is at the desk?' in await tx()); await pg.fill('#in-who','Control room, night'); await pg.click('text=Open the control room'); await pg.wait_for_timeout(100)
-        t=await tx(); T('danger first',t.index('Danger report')<t.index('Which feeder')); T('danger place','Cedar Close' in t,t[:200]); await shot('5desk')
+        t=await tx(); T('a stranger is sent to 112',D112); T('danger first',t.index('Danger report')<t.index('Which feeder')); T('danger place','Cedar Close' in t,t[:200]); await shot('5desk')
         await pg.click('.fgrid button:has-text("Cedar")'); await shot('6new'); await pg.click('text=Record it'); await pg.wait_for_timeout(100); t=await tx(); T('record opened','Has a crew gone?' in t,t[:200]); T('one report tied','1 customer report' in t)
         T('no shortcut with danger open','It came back by itself' not in t)
         await pg.click('text=Record: crew sent'); await pg.wait_for_timeout(100); await shot('7found')
         await pg.click('text=Record what was found'); T('needs a cause','choose a cause' in await tx())
         await pg.fill('#s-l','cdr-p12'); await pg.select_option('#s-c','C02'); await pg.click('text=Record what was found'); await pg.wait_for_timeout(100); T('found saved','CDR-P12' in await tx())
-        await pg.click('text=Record: crew clear'); await pg.wait_for_timeout(100); await pg.click('text=Record: power back'); await pg.wait_for_timeout(100); T('refused while danger unchecked','danger report on this feeder has not been checked' in await tx())
+        await pg.click('text=Record: crew clear'); await pg.wait_for_timeout(100); await pg.click('text=Record: power back'); await pg.wait_for_timeout(100); T('refused while danger unchecked','danger report on this feeder has not been checked' in await tx()); await go('desk-calls'); T('no way to close an unchecked danger report',await pg.locator('.rep:has-text("Danger") [data-a^="close:"]').count()==0 or 'I have checked it' in await tx())
         await shot('8refused'); await go('desk'); await pg.click('text=I have checked it'); await pg.wait_for_timeout(100); await pg.click('text=Made safe, close it'); await pg.wait_for_timeout(100)
         await pg.click('.ocard'); await pg.wait_for_timeout(100); await pg.click('text=Record: power back'); await pg.wait_for_timeout(100); T('power back','Tell customers it is back' in await tx())
         await pg.click('button:text-is("Tell customers")'); await pg.wait_for_timeout(100); T('complete','This record is complete' in await tx()); await shot('9complete')
@@ -68,7 +71,23 @@ async def main():
         # main station
         await go('desk'); await pg.click('text=Main station'); await pg.click('[data-a="tog:OLV"]'); await pg.click('[data-a="tog:FIG"]'); await pg.click('text=Record it'); await pg.wait_for_timeout(100); T('two together','Olive feeder' in await tx() and 'Fig feeder' in await tx())
         await go('home'); t=await tx(); T('customers see it','Olive feeder is off since' in t); await shot('16home')
+        # times: one that has not come is refused, and an old outage can be entered with its date
+        await go('desk'); await pg.click('.fgrid button:has-text("Oak")'); soon=await pg.evaluate("D.hm(now()+20*D.MIN)"); late=await pg.evaluate("D.ymd(now()+20*D.MIN)===D.ymd(now())")
+        if late: await pg.fill('#n-t',soon); await pg.click('text=Record it'); T('a time ahead is refused','has not come yet' in await tx())
+        await pg.fill('#n-t','09:15'); await pg.fill('#n-t-d',await pg.evaluate("D.ymd(now()-3*D.DAY)")); await pg.fill('#n-cu','99999999'); await pg.click('text=Record it'); T('too many customers refused','whole network has' in await tx()); await pg.fill('#n-cu','150'); await pg.click('text=Record it'); await pg.wait_for_timeout(100); T('an old outage goes on its own day','09:15 on' in await tx())
+        await go('reports'); await pg.click('[data-a="rp:day"]'); await pg.fill('#rp-v',await pg.evaluate("D.ymd(now())")); await pg.wait_for_timeout(150); T('today says what is still off from before','Oak feeder was already off when it began, and is still off' in await tx() or 'earlier outages were already open' in await tx(),(await tx('.a4'))[:300])
+        await go('desk-all'); await pg.click('.ocard:has-text("Oak feeder")'); await pg.wait_for_timeout(100); await pg.click('.det [data-a="fix:cust"]'); await pg.fill('#x-v','170'); await pg.fill('#x-w','Counted again'); await pg.click('text=Save the correction'); await pg.wait_for_timeout(100); T('customers corrected','Customers: 150 changed to 170' in await tx())
+        # planned work needs the crew clear
+        await go('desk'); await pg.click('.fgrid button:has-text("Myrtle")'); await pg.select_option('#n-ty','planned'); await pg.click('text=Record it'); await pg.wait_for_timeout(100); t=await tx(); T('planned work asks for crew clear','Has the crew said the line is clear?' in t and 'came back by itself' not in t); await pg.click('text=Record: crew clear'); await pg.wait_for_timeout(100); T('then power back','Is power back?' in await tx())
+        # a danger report with no feeder holds every power back until someone checks it
+        await pg.evaluate("add('rep',{n:654321,ch:'phone',kind:'danger',place:'',f:'',neigh:'',note:'wire down',of:0},'Customer')"); await pg.click('text=Record: power back'); await pg.wait_for_timeout(100); T('held by a danger report with no feeder','has no feeder, and nobody has checked it' in await tx()); await go('desk'); await pg.select_option('#df-654321','MYR'); await pg.click('.dcard form button'); await pg.wait_for_timeout(100); T('feeder saved',await pg.evaluate("S.byR[654321].f")=='MYR')
+        await pg.click('.dcard [data-a="seen:654321"]'); await pg.wait_for_timeout(80); await go('desk-all'); await pg.click('.ocard:has-text("Myrtle feeder")'); await pg.wait_for_timeout(100); await pg.click('text=Record: power back'); await pg.wait_for_timeout(100); T('says it came in after the crew said clear','came in after the crew said clear' in await tx())
+        # backup, clear, restore
+        await go('setup'); before=await pg.evaluate("[S.out.length,S.rep.length].join()")
+        async with pg.expect_download() as d: await pg.click('text=Save a backup')
+        d=await d.value; await d.save_as(FILES+'backup.json')
         # wipe
-        await go('setup'); await pg.click('text=Clear everything'); await pg.wait_for_timeout(200); T('empty',await pg.evaluate('EV.length')==1 or await pg.evaluate('S.out.length')==0)
+        await go('setup'); await pg.click('text=Clear everything'); await pg.wait_for_timeout(200); T('empty',await pg.evaluate('S.out.length+S.rep.length')==0); await pg.set_input_files('#f-back',FILES+'backup.json'); await pg.wait_for_timeout(400); T('the backup brings it all back',await pg.evaluate("[S.out.length,S.rep.length].join()")==before,(before,await pg.evaluate("[S.out.length,S.rep.length].join()"))); await pg.click('text=Clear everything'); await pg.wait_for_timeout(200); await pg.click('text=Load a sample month'); await pg.wait_for_timeout(200); T('the sample loads after a clear',await pg.evaluate('S.out.length')==36)
+        await go('home'); await pg.evaluate("document.getElementById('in-q').removeAttribute('maxlength')"); await pg.fill('#in-q','x'*300); await pg.click('.find button'); await shot('17long')
         T('no page errors',not errs,errs[:4]); print('live desk:',ok,'pass,',bad,'fail at',BASE); await br.close()
 asyncio.run(main()); sys.exit(1 if bad else 0)

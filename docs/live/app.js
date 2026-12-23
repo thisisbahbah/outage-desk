@@ -3,7 +3,7 @@ let route="home",lastRoute="",tick=0;
 const typing=()=>{const a=document.activeElement;return!!(a&&a.closest&&a.closest("#app")&&a.matches("input,select,textarea"))};
 function toast(t){const o=$(".toast");if(o)o.remove();const e=document.createElement("div");e.className="toast";e.setAttribute("role","status");e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),4200)}
 function jump(r){if(location.hash!=="#"+r)history.pushState(null,"","#"+r);go()}
-function go(){route=(location.hash.slice(1)||"home");try{route=decodeURIComponent(route)}catch(e){}const j=/^join-([a-z0-9]{16})$/.exec(route);if(j){route="home";history.replaceState(null,"","#home");link.start(j[1]);toast("Linking this phone…")}
+function go(){route=(location.hash.slice(1)||"home");try{route=decodeURIComponent(route)}catch(e){}const j=/^join-([a-z0-9]{16})$/.exec(route);if(j&&CFG.relay!==false){route="home";history.replaceState(null,"","#home");link.start(j[1]);toast("Linking this phone…")}
  if(route.split("-")[0]!=="desk")ui.fx=null;ui.err="";render();if(route!==lastRoute){scrollTo(0,0);lastRoute=route}if(route==="check"){ui.look=null;lookAll()}}
 function page(){const i=route.indexOf("-"),r=i<0?route:route.slice(0,i),x=i<0?"":route.slice(i+1);return({home,report,check,chat:chatPage,desk:()=>desk(x),reports:()=>reports(x),setup}[r]||home)()}
 /* draws the page again, and keeps what someone is typing and where they are */
@@ -27,14 +27,14 @@ const ACT={
  lang(){me.pg=!me.pg;if(me.chat)me.chat.s.pg=me.pg?1:0;saveMe();news=[];render();fetchNews();ui.look=null;lookAll()},
  q(p){ui.q=p;ui["in-q"]=p;ui.qs=null;render()},rq(p){ui.r={kind:"nopower",place:p};ui["in-place"]=p;ui.done=null;jump("report")},rdanger(){ui.r={kind:"danger"};ui.done=null;ui["in-place"]=null;jump("report")},
  async mine(p){try{const j=await cust().report({kind:"nopower",place:p,f:D.PF[p]||"",neigh:"Not sure",note:""});remember(j.n);ui.done={n:j.n,kind:"nopower"};jump("report")}catch(e){toast("It was not sent. Check your network.")}},
- set(k,v){(ui.r=ui.r||{})[k]=v;ui.err="";render()},again(){ui.done=null;ui.r=null;render()},ck(k,t){talk(t,k)},cnew(){me.chat=null;ui.cb=0;saveMe();render()},
+ set(k,v){(ui.r=ui.r||{})[k]=v;ui.err="";render()},place(p){ui.r.place=p;ui["in-place"]=p;ui.which=null;ui.err="";const i=$("#in-place");if(i)i.value=p;render()},again(){ui.done=null;ui.r=null;render()},ck(k,t){talk(t,k)},cnew(){me.chat=null;ui.cb=0;saveMe();render()},
  seen(n){add("seen",{n:+n});toast("Marked as checked.")},close(n){add("done",{n:+n,how:"Closed by the control room"});toast("Closed.")},safe(f){startNew(f,"","safety")},new(f,...a){startNew(f,a.join(":"))},
  newsys(){ui.err="";ui.n={sys:1,l:[],t:now()};jump("desk-new")},tog(f){const l=ui.n.l;ui.n.l=l.includes(f)?l.filter(x=>x!==f):l.concat(f);render()},quick,fix(k){ui.fx=k;ui.xerr="";render();const c=$('[data-f="fix"]');if(c)c.scrollIntoView({block:"center"})},fixno(){ui.fx=null;render()},
  miss(){ui.miss=!ui.miss;render()},more(){ui.more=(ui.more||40)+40;render()},cset(k,v){ui.c[k]=v;ui.cno=0;ui.err="";render()},
  rp(i){RP.id=i;RP.v="";history.replaceState(null,"","#reports-"+i);route="reports-"+i;lastRoute=route;render()},pdf:()=>get("pdf"),xls:()=>get("xls"),csv:()=>get("csv"),share,print:()=>window.print(),
- sample(){const l=sample(now()).filter(e=>!IDS.has(e.id));merge(l);toast(`${l.length} sample entries loaded.`)},
+ sample(){if(!unclear())return;merge(sample(now()).filter(e=>!IDS.has(e.id)));toast(`The sample month is in: ${S.out.length} outages and ${S.rep.length} customer reports.`)},
  unsample(){EV=EV.filter(e=>!e.id.startsWith("smp-"));IDS=new Set(EV.map(e=>e.id));keep();news=D.notices(S,now(),pg());render();toast("The sample is out.")},
- wipe(){if(!ask("Clear every outage and report from this desk"+(link.mode?" and from the linked devices":"")+"? This cannot be undone."))return;add("wipe");me.mine=[];me.chat=null;ui.cb=0;saveMe();news=[];render();toast("The record is empty.")},
+ wipe(){if(!ask("Clear every outage and report from this desk"+(link.mode?" and from the linked devices":"")+"? This cannot be undone."))return;if(link.mode)add("wipe");else{EV=[];IDS=new Set();keep()}me.mine=[];me.chat=null;ui.cb=0;saveMe();news=[];render();toast("The record is empty.")},
  link:()=>link.start(""),unlink:()=>link.stop(),copy(){navigator.clipboard.writeText(link.address()).then(()=>toast("Copied."),()=>toast("Press and hold the link to copy it."))},sendlink(){navigator.share({title:"Outage desk",url:link.address()}).catch(()=>{})},
  tgstop:()=>tg.stop(),tgforget:()=>tg.stop(true),srvoff(){link.stop();me.key="";saveMe();EV=EV.filter(e=>e.id.startsWith("smp-"));IDS=new Set(EV.map(e=>e.id));keep();render()},
  backup(){save(new File([JSON.stringify({desk:1,co:CFG.co,events:EV})],`${CFG.co} outage desk backup ${D.ymd(now())}.json`,{type:"application/json"}));toast("Backup saved.")}};
@@ -44,22 +44,22 @@ const FORM={
  chat(){const t=(ui["in-chat"]||"").trim();if(!t||ui.wait)return;ui["in-chat"]="";const i=$("#in-chat");if(i)i.value="";talk(t)},
  who(){const v=D.S(ui["in-who"]||"",40);if(v.length<2){ui.err="Write a desk or a role.";return render()}me.name=v;ui.err="";saveMe();toast("Saved.");render()},
  note(){const v=D.S(ui["in-note2"]||"",250);if(!v)return;ui["in-note2"]="";const i=$("#in-note2");if(i)i.value="";add("note",{x:v});toast("Note saved for the next shift.")},
- new:saveNew,step,fix,call:saveCall,next(){const t=$("#in-nx").value,at=D.typed(t,now()+D.DAY);if(at==null||at<now()||at>now()+D.DAY)return toast("Choose a time later than now.");add("next",{o:curO().id,at});toast("Customers now see that time.")},
+ new:saveNew,dfdr(n){const v=$("#df-"+n).value;if(!v)return toast("Choose a feeder.");add("add",{n:+n,f:v});toast("Saved. Power back on that feeder now waits for this report.")},step,fix,call:saveCall,next(){const t=$("#in-nx").value,at=D.typed(t,now()+D.DAY);if(at==null||at<now()||at>now()+D.DAY)return toast("Choose a time later than now.");add("next",{o:curO().id,at});toast("Customers now see that time.")},
  tg(){tg.start($("#in-tg").value)},async srv(){ui.serr="Opening…";render();ui.serr=await link.server($("#in-srv").value.trim());if(!ui.serr)ui["in-srv"]="";render()}};
 document.addEventListener("click",e=>{const el=e.target.closest("[data-a]");if(!el||el.disabled)return;const[a,...p]=el.dataset.a.split(":");if(ACT[a]){e.preventDefault();ACT[a](...p)}});
-document.addEventListener("submit",e=>{const f=e.target.dataset.f;if(!f)return;e.preventDefault();if(FORM[f])FORM[f]()});
+document.addEventListener("submit",e=>{const[f,x]=(e.target.dataset.f||"").split(":");if(!f)return;e.preventDefault();if(FORM[f])FORM[f](x)});
 document.addEventListener("input",e=>{const t=e.target;if(/^(in-|s-l|x-w)/.test(t.id||"")){ui[t.id]=t.value;if(t.id==="in-find")render()}});
-document.addEventListener("change",e=>{const t=e.target;if(t.id==="rp-v"){RP.v=t.value;render()}else if(t.id==="rp-k"){RP.ck=t.value;RP.v="";render()}else if(t.id==="rp-o"){RP.o=t.value;render()}else if(t.id==="s-c")ui["s-c"]=t.value;else if(t.id==="in-place"&&ui.r){ui.r.place=t.value;render()}
- else if(t.id==="f-back"&&t.files[0])t.files[0].text().then(x=>{const j=JSON.parse(x),n=merge(j.events);link.send(n);toast(`${n.length} entries restored.`);render()}).catch(()=>toast("That file is not a backup from this desk."))});
+document.addEventListener("change",e=>{const t=e.target;if(t.id==="rp-v"){RP.v=t.value;render()}else if(t.id==="rp-k"){RP.ck=t.value;RP.v="";render()}else if(t.id==="rp-o"){RP.o=t.value;render()}else if(t.id==="s-c")ui["s-c"]=t.value;else if(t.id==="in-place"&&ui.r){ui.r.place=t.value;const k=$("#known");if(k)k.innerHTML=knownBox()}
+ else if(t.id==="f-back"&&t.files[0])t.files[0].text().then(x=>{const l=JSON.parse(x).events;if(!Array.isArray(l))throw 0;if(!unclear())return;const n=merge(l.filter(e=>e&&e.k!=="wipe"));link.send(n);toast(n.length?`Restored. The desk now holds ${S.out.length} outages and ${S.rep.length} customer reports.`:"Everything in that backup is already here.");render()}).catch(()=>toast("That file is not a backup from this desk."))});
 window.addEventListener("popstate",go);window.addEventListener("hashchange",go);
 window.addEventListener("online",()=>link.flush());
 /* the page moves with the clock: minutes off, warnings and the next update */
 setInterval(()=>{tick++;if(cust()===local){const n=D.notices(S,now(),pg());if(JSON.stringify(n)!==JSON.stringify(news)){news=n;if(ROUTES_C.includes(route)&&!typing())render()}}else if(tick%4===0&&!document.hidden)fetchNews();
  if(tick%12===0){if(/^desk($|-o_)/.test(route)&&!typing())render();lookAll()}if(tick%2===0)chatNews()},5000);
-async function begin(){$("#co").textContent=CFG.co;$("#banner").innerHTML=CFG.sample?"<b>Sample desk.</b> A made-up company. In a real emergency call 112 or your own power company.":"<b>Test desk.</b> Not yet in use.";
- $("#foot").innerHTML=`<span>${esc(CFG.note)}</span><span><a href="../">The demo site</a> · <a href="../tools/">Every tool to download</a>${CFG.repo?` · <a href="${CFG.repo}" target="_blank" rel="noopener">Code on GitHub</a>`:""}</span>`;
+async function begin(){$("#co").textContent=CFG.co;if(CFG.logo){$(".brand").innerHTML=`<img src="${CFG.logo}" alt="${esc(CFG.co)}" style="height:40px;width:auto">`}$("#banner").innerHTML=CFG.banner;
+ $("#foot").innerHTML=`<span>${esc(CFG.note)}</span><span>${CFG.site===false?"":`<a href="../">The demo site</a> · <a href="../tools/">Every tool to download</a>`}${CFG.repo?` · <a href="${CFG.repo}" target="_blank" rel="noopener">Code on GitHub</a>`:""}</span>`;
  news=D.notices(S,now(),pg());go();
  if(!window.claude&&!/github\.io$/.test(location.hostname)&&/^http/.test(location.protocol)){try{const r=await api("health"),j=r.ok&&(r.headers.get("content-type")||"").includes("json")?await r.json():null;srv.on=!!(j&&j.desk===1)}catch(e){}if(srv.on){if(me.key)await link.server(me.key);news=[];fetchNews()}render()}
- if(me.link&&!link.mode)link.start(me.link.code);if(me.tg&&me.tg.run)tg.start();
+ if(CFG.relay!==false&&me.link&&!link.mode)link.start(me.link.code);if(CFG.relay!==false&&me.tg&&me.tg.run)tg.start();
  if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{})}
 begin();

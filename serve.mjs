@@ -2,7 +2,7 @@
    node serve.mjs          then open http://localhost:8787
    Settings come from the environment, the same names as on Netlify (see .env.example). The record is kept in ./data. */
 import http from "node:http"; import fs from "node:fs/promises"; import path from "node:path"; import {fileURLToPath} from "node:url";
-import {handle} from "./server/desk-server.mjs";
+import {handle, tidy} from "./server/desk-server.mjs";
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "docs"), DATA = process.env.DATA || "data", PORT = +process.env.PORT || 8787;
 const TYPE = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".webmanifest": "application/manifest+json", ".pdf": "application/pdf", ".zip": "application/zip", ".json": "application/json"};
 /* a folder used as the store: one file for each item */
@@ -21,13 +21,14 @@ export function start(port = PORT, ctx = {}) {
     const u = new URL(q.url, `http://${q.headers.host || "localhost"}`);
     if (/^\/(api|hook|intake)\//.test(u.pathname)) {
       const b = []; for await (const x of q) b.push(x);
-      const r = await handle(new Request(u, {method: q.method, headers: q.headers, body: ["GET", "HEAD"].includes(q.method) ? undefined : Buffer.concat(b)}), c);
+      const r = await handle(new Request(u, {method: q.method, headers: q.headers, body: ["GET", "HEAD"].includes(q.method) ? undefined : Buffer.concat(b)}), {...c, ip: q.socket.remoteAddress});
       a.writeHead(r.status, Object.fromEntries(r.headers)); return a.end(Buffer.from(await r.arrayBuffer()));
     }
     let p = path.normalize(path.join(ROOT, decodeURIComponent(u.pathname))); if (!p.startsWith(ROOT)) { a.writeHead(403); return a.end(); }
     try { if ((await fs.stat(p)).isDirectory()) { if (!u.pathname.endsWith("/")) { a.writeHead(301, {Location: u.pathname + "/"}); return a.end(); } p = path.join(p, "index.html"); } const d = await fs.readFile(p); a.writeHead(200, {"Content-Type": TYPE[path.extname(p)] || "application/octet-stream", "Cache-Control": "no-cache"}); a.end(d); }
     catch { a.writeHead(404, {"Content-Type": "text/plain"}); a.end("Not found"); }
   });
+  setInterval(() => tidy(c).catch(() => {}), 36e5).unref();
   return new Promise(ok => srv.listen(port, () => ok(srv)));
 }
 /* Telegram without a public address: the laptop asks Telegram for new messages, and hands each one to the same server code */

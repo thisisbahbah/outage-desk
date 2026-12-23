@@ -14,6 +14,8 @@ function keep(){const w=EV.map(e=>e.k).lastIndexOf("wipe");full=!write(KEY,EV);S
 function merge(list,quiet){const n=(Array.isArray(list)?list:[]).map(D.clean).filter(e=>e&&!IDS.has(e.id)&&e.t<now()+10*D.MIN);if(!n.length)return[];
  n.forEach(e=>{IDS.add(e.id);EV.push(e)});if(n.some(e=>e.k==="wipe")){EV.sort((a,b)=>a.t-b.t);const w=EV.map(e=>e.k).lastIndexOf("wipe");EV=EV.slice(w)}
  keep();if(!quiet&&tabs)try{tabs.postMessage(n)}catch(e){}onChange(n);return n}
+/* “Clear everything” leaves a mark that also clears the linked devices. Bringing old entries back needs that mark gone. */
+function unclear(){if(!EV.some(e=>e.k==="wipe"))return true;if(link.mode){toast("Stop linking first, in Set up. Otherwise the other devices would clear it again.");return false}EV=EV.filter(e=>e.k!=="wipe");IDS=new Set(EV.map(e=>e.id));keep();return true}
 /* a new event made here */
 function add(k,x={},by){const e=D.clean({id:uid(),t:now(),by:by||me.name||"Control room",k,...x});if(!e)throw new Error("That could not be recorded.");merge([e]);link.send([e]);return e}
 const newNo=()=>{let n;do{n=100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000}while(S.byR[n]);return n};
