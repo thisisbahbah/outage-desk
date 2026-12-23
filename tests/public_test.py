@@ -34,7 +34,9 @@ async def main():
         for i in['c1','c2','c3','c4','c5','c6','c7','o1','o2','o3','o4','o5','o6','o7','o8','o9']:
             await C.goto(BASE+f'#{i}-report'); await C.wait_for_timeout(120); got=[]
             for k in['hpdf','hxls']:
-                async with C.expect_download(timeout=30000) as d: await C.click(f'[data-a="{k}"]')
+                try:
+                    async with C.expect_download(timeout=20000) as d: await C.click(f'[data-a="{k}"]')
+                except Exception as e: got.append(None); print('no file:',i,k,str(e).split('\n')[0],'| page says:',await C.evaluate("[route,(document.querySelector('.toast')||{}).textContent,document.querySelectorAll('.a4').length].join(' / ')")); await C.screenshot(path=SH+f'nofile-{i}-{k}.png'); continue
                 d=await d.value; f=SH+f'{i}-report'+os.path.splitext(d.suggested_filename)[1]; await d.save_as(f); got.append(open(f,'rb').read(4))
             T(f'{i}: sample report saves as PDF and Excel',got==[b'%PDF',b'PK\x03\x04'],got)
         T('no page errors',not errs,errs[:3]); print('public address:',ok,'pass,',bad,'fail'); await br.close()
