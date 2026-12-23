@@ -1,6 +1,6 @@
 """On the public address, with the real internet: every link and download answers, two devices link through the real relay,
 the sample reports save as files, and a browser can really talk to Telegram."""
-import asyncio,sys,re,os,io,zipfile,urllib.request,urllib.parse
+import urllib.error,asyncio,sys,re,os,io,zipfile,urllib.request,urllib.parse
 from playwright.async_api import async_playwright
 BASE=sys.argv[1].rstrip('/')+'/'; SH=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','test-output','public',''); os.makedirs(SH,exist_ok=True); ok=bad=0
 def T(n,c,x=''):
@@ -29,6 +29,10 @@ async def main():
         A=await dev(1280,900); await A.goto(BASE+'live/#setup'); await A.evaluate("me.name='Room';add('off',{o:'open-0001',f:'PLM',type:'feeder',at:now()-6e5,kw:100,cust:5})"); await A.click('text=Make a link'); T('relay: the desk links',await wait(A,"link.msg==='Linked.'"),await A.evaluate('link.msg')); url=await A.evaluate('link.address()'); await A.screenshot(path=SH+'link.png',full_page=True)
         B=await dev(390,844); await B.goto(url); T('relay: a phone receives the open outage',await wait(B,"S.out.some(o=>o.id==='open-0001')"),await B.evaluate('link.msg')); await B.evaluate("local.report({kind:'danger',place:'Cedar Close',f:'CDR',note:'test'})"); T('relay: the danger report reaches the desk',await wait(A,"S.rep.some(r=>r.kind==='danger')")); await A.evaluate("jump('desk')"); await A.wait_for_timeout(300); await A.screenshot(path=SH+'desk.png',full_page=True)
         print('relay detail:',await A.evaluate("""async()=>{const o={msg:link.msg,left:link.out.length};try{const r=await fetch(RELAY+'/'+link.topic,{method:'POST',body:'test'});o.post=[r.status,(await r.text()).slice(0,300)]}catch(e){o.post=String(e)}try{const r=await fetch(RELAY+'/'+link.topic+'/json?poll=1&since=all');o.poll=[r.status,(await r.text()).slice(0,900)]}catch(e){o.poll=String(e)}return JSON.stringify(o)}"""))
+        for m,b in(('POST',b'test'),('OPTIONS',None)):
+            try: q=urllib.request.urlopen(urllib.request.Request('https://ntfy.sh/odtest'+os.urandom(6).hex(),data=b,method=m,headers={'Origin':BASE.rstrip('/'),'User-Agent':'Mozilla/5.0'}),timeout=30); print('relay',m,q.status,dict(q.headers),q.read()[:300])
+            except urllib.error.HTTPError as e: print('relay',m,e.code,dict(e.headers),e.read()[:500])
+            except Exception as e: print('relay',m,repr(e))
         t=await A.evaluate("""async()=>{try{const r=await fetch('https://api.telegram.org/bot123456789:"""+'A'*35+"""/getMe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});return[r.status,await r.text()]}catch(e){return[0,String(e)]}}"""); print('telegram from a browser:',t); T('telegram: a browser may talk to it (it refuses the false token, in words)',t[0] in(401,404) and '"ok":false' in t[1],t)
         C=await dev(1280,900); await C.goto(BASE); await C.wait_for_timeout(500); await C.screenshot(path=SH+'site.png')
         for i in['c1','c2','c3','c4','c5','c6','c7','o1','o2','o3','o4','o5','o6','o7','o8','o9']:
