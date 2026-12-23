@@ -30,13 +30,17 @@ async def main():
         B=await dev(390,844); await B.goto(url); T('relay: a phone receives the open outage',await wait(B,"S.out.some(o=>o.id==='open-0001')"),await B.evaluate('link.msg')); await B.evaluate("local.report({kind:'danger',place:'Cedar Close',f:'CDR',note:'test'})"); T('relay: the danger report reaches the desk',await wait(A,"S.rep.some(r=>r.kind==='danger')")); await A.evaluate("jump('desk')"); await A.wait_for_timeout(300); await A.screenshot(path=SH+'desk.png',full_page=True)
         print('paths that worked from here:',await A.evaluate("JSON.stringify({ntfy:link.ntfy,brokers:link.mq.map(m=>m.up)})"))
         t=await A.evaluate("""async()=>{try{const r=await fetch('https://api.telegram.org/bot123456789:"""+'A'*35+"""/getMe',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});return[r.status,await r.text()]}catch(e){return[0,String(e)]}}"""); print('telegram from a browser:',t); T('telegram: a browser may talk to it (it refuses the false token, in words)',t[0] in(401,404) and '"ok":false' in t[1],t)
-        C=await dev(1280,900); await C.goto(BASE); await C.wait_for_timeout(500); await C.screenshot(path=SH+'site.png')
+        C=await dev(1280,900); await C.goto(BASE); await C.wait_for_timeout(500)
+        # a short diary of the page, printed only if a file does not arrive
+        await C.evaluate("""()=>{window.LG=[];const n=()=>Math.round(performance.now()),T=toast,R=render,K=HTMLAnchorElement.prototype.click;toast=t=>{LG.push(n()+' '+t);T(t)};render=function(){LG.push(n()+' render');R()};HTMLAnchorElement.prototype.click=function(){LG.push(n()+' save '+this.download+' active='+navigator.userActivation.isActive);return K.call(this)};for(const k of['pointerdown','pointerup','click'])document.addEventListener(k,e=>LG.push(n()+' '+k+' '+(e.target.dataset&&e.target.dataset.a||e.target.className||e.target.tagName)),true)}""")
+        await C.screenshot(path=SH+'site.png')
         for i in['c1','c2','c3','c4','c5','c6','c7','o1','o2','o3','o4','o5','o6','o7','o8','o9']:
             await C.goto(BASE+f'#{i}-report'); await C.wait_for_timeout(120); got=[]
             for k in['hpdf','hxls']:
+                await C.evaluate('LG.length=0')
                 try:
                     async with C.expect_download(timeout=20000) as d: await C.click(f'[data-a="{k}"]')
-                except Exception as e: got.append(None); print('no file:',i,k,str(e).split('\n')[0],'| page says:',await C.evaluate("[route,(document.querySelector('.toast')||{}).textContent,document.querySelectorAll('.a4').length].join(' / ')")); await C.screenshot(path=SH+f'nofile-{i}-{k}.png'); continue
+                except Exception as e: got.append(None); print('no file:',i,k,str(e).split('\n')[0],'| page:',await C.evaluate("LG.join(' | ')")); await C.screenshot(path=SH+f'nofile-{i}-{k}.png'); continue
                 d=await d.value; f=SH+f'{i}-report'+os.path.splitext(d.suggested_filename)[1]; await d.save_as(f); got.append(open(f,'rb').read(4))
             T(f'{i}: sample report saves as PDF and Excel',got==[b'%PDF',b'PK\x03\x04'],got)
         T('no page errors',not errs,errs[:3]); print('public address:',ok,'pass,',bad,'fail'); await br.close()
