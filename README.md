@@ -18,7 +18,7 @@ A working outage desk for a small power company. Customers report a fault. The c
 4. Press **Reports**, choose one, and save it as a PDF or an Excel file.
 5. To use two phones, press **Set up**, **Make a link**, and scan the code with the other phone.
 
-The record stays on your device. Linked devices pass it through [ntfy.sh](https://ntfy.sh), locked with a key that is only in the link.
+The record stays on your device. Linked devices pass it through three free services ([ntfy.sh](https://ntfy.sh), HiveMQ and EMQX), locked with a key that is only in the link. One of the three is enough.
 
 ## What it will not let you do
 

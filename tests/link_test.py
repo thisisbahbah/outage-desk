@@ -1,7 +1,7 @@
 """Two devices: through the relay (played by a stand-in for ntfy.sh), through the server, and the Telegram bot run by the page."""
 import asyncio,sys,os,re,json,subprocess,time,http.server,threading,functools,urllib.parse
 from playwright.async_api import async_playwright
-HERE=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.normpath(os.path.join(HERE,'..')); SH=os.path.join(OUT,'test-output','screens',''); os.makedirs(SH,exist_ok=True); ok=bad=0
+HERE=os.path.dirname(os.path.abspath(__file__)); OUT=os.path.normpath(os.path.join(HERE,'..')); SH=os.path.join(OUT,'test-output','screens',''); os.makedirs(SH,exist_ok=True); ok=bad=0; MODE={'ntfy':1,'mqtt':0}
 def T(n,c,x=''):
     global ok,bad
     if c: ok+=1
@@ -32,9 +32,24 @@ class H(http.server.SimpleHTTPRequestHandler):
     def translate_path(s,p):
         return super().translate_path(p)
     def do_GET(s):
-        if s.path.split('?')[0]=='/live/link.js': b=open(OUT+'/docs/live/link.js',encoding='utf-8').read().replace('https://ntfy.sh',RELAY).encode(); s.send_response(200); s.send_header('Content-Type','text/javascript'); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b); return
+        if s.path.split('?')[0]=='/live/link.js': b=open(OUT+'/docs/live/link.js',encoding='utf-8').read().replace('https://ntfy.sh',RELAY if MODE['ntfy'] else 'http://127.0.0.1:9').encode(); s.send_response(200); s.send_header('Content-Type','text/javascript'); s.send_header('Content-Length',str(len(b))); s.end_headers(); s.wfile.write(b); return
         super().do_GET()
 st=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(H,directory=OUT+'/docs')); threading.Thread(target=st.serve_forever,daemon=True).start(); BASE=f'http://127.0.0.1:{st.server_port}'
+peers=[]
+def broker(ws):                       # a small stand-in for an MQTT broker
+    if not MODE['mqtt']: asyncio.ensure_future(ws.close()); return
+    def on(m):
+        k=m[0]>>4
+        if k==1: ws.send(b'\x20\x02\x00\x00')
+        elif k==8: peers.append(ws); ws.send(b'\x90\x03\x00\x01\x00')
+        elif k==12: ws.send(b'\xd0\x00')
+        elif k==3:
+            raw.append(m.decode('latin-1'))
+            for p in peers:
+                if p is not ws and p.url==ws.url:
+                    # in two pieces, as a network may deliver it
+                    p.send(m[:7]); p.send(m[7:])
+    ws.on_message(on)
 async def wait(pg,js,ms=8000):
     try: await pg.wait_for_function(js,timeout=ms); return True
     except Exception: return False
@@ -42,16 +57,20 @@ async def main():
     async with async_playwright() as p:
         br=await p.chromium.launch(); errs=[]
         async def dev(w=1280,h=800):
-            cx=await br.new_context(viewport={'width':w,'height':h}); pg=await cx.new_page(); pg.on('pageerror',lambda e:errs.append(str(e)[:300])); return cx,pg
+            cx=await br.new_context(viewport={'width':w,'height':h}); await cx.route_web_socket(re.compile(r'^wss://broker'),broker); pg=await cx.new_page(); pg.on('pageerror',lambda e:errs.append(str(e)[:300])); return cx,pg
         # ---- relay
         a,A=await dev(); await A.goto(BASE+'/live/index.html#setup'); await A.evaluate("me.name='Room';ACT.sample()"); await A.evaluate("add('off',{o:'open-0001',f:'PLM',type:'feeder',at:now()-6e5,kw:100,cust:5})"); await A.click('text=Make a link'); T('linked',await wait(A,"link.msg==='Linked.'")); url=await A.evaluate('link.address()'); T('link carries the code',re.search(r'#join-[a-z0-9]{16}$',url),url)
         T('scan code drawn',await A.evaluate("document.querySelectorAll('.qr2 svg path').length>0")); await A.screenshot(path=SH+'link.png',full_page=True)
         b,B=await dev(390,844); await B.goto(url); T('phone sees the open outage',await wait(B,"S.out.some(o=>o.id==='open-0001')")); T('the sample month is not sent',await B.evaluate("EV.filter(e=>e.id.startsWith('smp-')).length")==0); T('code leaves the address bar','join' not in await B.evaluate('location.href'))
         await B.evaluate("jump('home')"); await B.fill('#in-q','Cedar Court'); await B.click('.find button'); await B.click('text=My light is off. Report it'); await B.click('[data-a="set:credit:Yes"]'); await B.click('[data-a="set:neigh:Yes"]'); await B.click('button.w'); n=await B.evaluate('me.mine[0]')
         T('the room gets the report',await wait(A,f"!!S.byR[{n}]")); await A.evaluate("add('off',{o:'open-0002',f:'CDR',type:'feeder',at:now()-6e4,kw:100,cust:5})"); T('the phone sees the outage',await wait(B,"S.out.some(o=>o.id==='open-0002')"))
-        T('the relay sees no words',not any(re.search('Cedar|nopower|Room',x) for x in raw)); T('nothing over the size limit',max(map(len,raw))<=4096,max(map(len,raw)))
+        T('the relay sees no words',not any(re.search('Cedar|nopower|Room',x) for x in raw)); T('nothing over the size limit',max(map(len,raw))<=4096,max(map(len,raw))); n0=len(raw)
         c,C=await dev(); await C.goto(BASE+'/live/index.html#join-aaaaaaaaaaaaaaaa'); await C.wait_for_timeout(700); T('another code sees nothing',await C.evaluate('S.out.length')==0)
         await B.reload(); T('still linked after a reload',await wait(B,"link.msg==='Linked.'&&S.out.length>=2"))
+        # ---- the same link when the network blocks ntfy
+        MODE.update(ntfy=0,mqtt=1); e1,E1=await dev(); await E1.goto(BASE+'/live/index.html#setup'); await E1.evaluate("me.name='Room'"); await E1.evaluate("add('off',{o:'mq-0001',f:'PLM',type:'feeder',at:now()-6e5,kw:100,cust:5})"); await E1.click('text=Make a link'); T('brokers only: linked',await wait(E1,"link.msg==='Linked.'&&link.ntfy==='down'"),await E1.evaluate('link.msg+link.ntfy')); u2=await E1.evaluate('link.address()')
+        e2,E2=await dev(390,844); await E2.goto(u2); T('brokers only: the new phone gets what is open',await wait(E2,"S.out.some(o=>o.id==='mq-0001')")); await E2.evaluate("local.report({kind:'danger',place:'Cedar Close',f:'CDR',note:'test'})"); T('brokers only: the report arrives',await wait(E1,"S.rep.length===1")); T('brokers see no words',not any(re.search('Cedar|danger|Room',x) for x in raw[n0:]))
+        await e1.close(); await e2.close(); MODE.update(ntfy=1,mqtt=0)
         # ---- telegram run by the page
         sent=[]; queue=[]
         async def tgm(route):

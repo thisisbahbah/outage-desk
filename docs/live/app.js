@@ -35,7 +35,7 @@ const ACT={
  sample(){const l=sample(now()).filter(e=>!IDS.has(e.id));merge(l);toast(`${l.length} sample entries loaded.`)},
  unsample(){EV=EV.filter(e=>!e.id.startsWith("smp-"));IDS=new Set(EV.map(e=>e.id));keep();news=D.notices(S,now(),pg());render();toast("The sample is out.")},
  wipe(){if(!ask("Clear every outage and report from this desk"+(link.mode?" and from the linked devices":"")+"? This cannot be undone."))return;add("wipe");me.mine=[];me.chat=null;ui.cb=0;saveMe();news=[];render();toast("The record is empty.")},
- link:()=>link.start("",true),unlink:()=>link.stop(),copy(){navigator.clipboard.writeText(link.address()).then(()=>toast("Copied."),()=>toast("Press and hold the link to copy it."))},sendlink(){navigator.share({title:"Outage desk",url:link.address()}).catch(()=>{})},
+ link:()=>link.start(""),unlink:()=>link.stop(),copy(){navigator.clipboard.writeText(link.address()).then(()=>toast("Copied."),()=>toast("Press and hold the link to copy it."))},sendlink(){navigator.share({title:"Outage desk",url:link.address()}).catch(()=>{})},
  tgstop:()=>tg.stop(),tgforget:()=>tg.stop(true),srvoff(){link.stop();me.key="";saveMe();EV=EV.filter(e=>e.id.startsWith("smp-"));IDS=new Set(EV.map(e=>e.id));keep();render()},
  backup(){save(new File([JSON.stringify({desk:1,co:CFG.co,events:EV})],`${CFG.co} outage desk backup ${D.ymd(now())}.json`,{type:"application/json"}));toast("Backup saved.")}};
 const FORM={
