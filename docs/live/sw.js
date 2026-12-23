@@ -1,0 +1,5 @@
+/* Keeps the last copy of the pages, so the desk opens with no network. The network's copy always comes first. */
+const C="outage-desk-1",FILES=["./","index.html","live.css","store.js","link.js","telegram.js","customer.js","room.js","office.js","app.js","icon.svg","inter.woff2","vendor/jspdf.umd.min.js","vendor/exceljs.min.js","vendor/font.js","vendor/qr.js",...["config","sample","desk","reports","demo","export","bot","channels"].map(f=>`../shared/${f}.js`)];
+self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)))});
+self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener("fetch",e=>{const u=new URL(e.request.url);if(e.request.method!=="GET"||u.origin!==location.origin||u.pathname.includes("/api/"))return;e.respondWith(fetch(e.request).then(r=>{if(r.ok){const k=r.clone();caches.open(C).then(c=>c.put(e.request,k))}return r}).catch(()=>caches.match(e.request,{ignoreSearch:true}).then(r=>r||Response.error())))});

@@ -1,0 +1,9 @@
+{
+  "name": "outage-desk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "An outage desk for a small power company, with a website, chat bots and reports. Sample data only.",
+  "scripts": {"start": "node serve.mjs", "test": "node --test tests/*.test.mjs"},
+  "engines": {"node": ">=20"},
+  "dependencies": {"@netlify/blobs": "^11.1.15", "jspdf": "^4.2.1"}
+}

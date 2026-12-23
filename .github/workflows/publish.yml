@@ -1,0 +1,61 @@
+name: Test and publish
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 22}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: npm ci
+      - name: Server, bots and morning report
+        run: npm test
+      - run: pip install -r tests/requirements.txt && playwright install --with-deps chromium
+      - name: The live desk, from a report to the files
+        run: python tests/site_test.py
+      - name: The files say what the screen says
+        run: python tests/files_test.py
+      - name: Linked devices, the server and the page's own Telegram bot
+        run: python tests/link_test.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: test-output, path: test-output}
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.pages.outputs.page_url }}"}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with: {path: docs}
+      - id: pages
+        uses: actions/deploy-pages@v5
+  check-public-address:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: pip install -r tests/requirements.txt && playwright install --with-deps chromium
+      - name: The same test, on the public address
+        run: python tests/site_test.py "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+      - run: python tests/files_test.py
+      - name: Links, downloads, the relay and Telegram, for real
+        run: python tests/public_test.py "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: public-output, path: test-output}
