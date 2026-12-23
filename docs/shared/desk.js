@@ -28,7 +28,7 @@ const many=(n,one,more)=>n===1?one:(more||one+"s");
 const span=m=>{m=Math.round(m);return m<60?`${m} min`:m<1440?`${Math.floor(m/60)} h ${m%60?m%60+" min":""}`.trim():`${Math.floor(m/1440)} d ${Math.floor(m%1440/60)} h`};
 /* ---------- events that may come in; anything else is refused ---------- */
 /* phone and meter numbers that someone types into a note or a place are taken out before anything is kept */
-const DATE=/^(\d{1,2}[-. ]\d{1,2}[-. ]\d{2,4}|\d{4}[-. ]\d{1,2}[-. ]\d{1,2}|\d{1,2}[.]\d{2}\s?-\s?\d{1,2}[.]\d{2})$/;
+const DATE=/^(\d{1,2}[ .]?\d{0,2} )?(\d{1,2}[-.]\d{1,2}[-.]\d{2,4}|\d{4}[-.]\d{1,2}[-.]\d{1,2})( \d{1,2}([.]\d{2})?)?$|^\d{1,2} \d{1,2} \d{4}$|^\d{1,2}[.]\d{2}\s?-\s?\d{1,2}[.]\d{2}$/;
 const hide=t=>String(t==null?"":t).replace(/\+?\d(?:[\s().-]?\d){6,}/g,m=>DATE.test(m)?m:"[number removed]");
 /* where to turn in real danger; a sample must never send anyone to a number that nobody answers */
 const sos=pg=>cfg.sos?cfg.sos[pg?1:0]:cfg.sample?(pg?"This na sample desk. If the danger dey real, call 112 or your own light company now.":"This is a sample desk. If the danger is real, call 112 or your own power company now."):(pg?`If person wound or wire don fall, call ${cfg.phone} now.`:`If anyone is hurt or a wire is down, call ${cfg.phone} now.`);

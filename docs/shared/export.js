@@ -63,7 +63,7 @@ function xlsx(r,Excel,more){
   /* sheet 3: one row for each outage; minutes, kWh and the yes or no are formulas */
   const O=grid("Outages",R.OUT,R.outRows(outs,r.now),R.TIMES.out,[23,12,20,26,19,19,19,19,19,19,30,16,27,14,10,12,17,20,12]);
   outs.forEach((o,j)=>{const n=j+2,mi=D.mins(o,r.now);put(O,`P${n}`,{formula:`(IF(I${n}="",Figures!$B$7,I${n})-E${n})*1440`,result:mi},{right:1,f:"#,##0",line:TH});put(O,`Q${n}`,{formula:`O${n}*P${n}/60`,result:D.kwh(o,r.now)},{right:1,f:"#,##0",line:TH});put(O,`R${n}`,{formula:`IF(AND(D${n}<>"Planned work",ROUND(P${n},3)>Figures!$B$5),"Yes","No")`,result:o.type!=="planned"&&mi>D.cfg.shortMin?"Yes":"No"},{line:TH})});
-  if(x.old.length)grid("Off from before",R.OUT,R.outRows(x.old,r.now),R.TIMES.out,[23,12,20,26,19,19,19,19,19,19,30,16,27,14,10,12,17,20,12]);
+  if(x.old.length)grid("Off from before",R.OUT,R.oldRows(x.old,r.now),R.TIMES.out,[23,12,20,26,19,19,19,19,19,19,30,16,27,14,10,12,17,20,12]);
   grid("Customer reports",R.REP,R.repRows(s,reps),R.TIMES.rep,[11,19,15,13,24,12,19,34,19,19,23]);
   grid("Changes",R.LOG,R.logRows(s,r.from,Math.max(r.end,r.now+1)),R.TIMES.log,[19,20,23,58,40])}
  return wb}

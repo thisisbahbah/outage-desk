@@ -72,6 +72,8 @@ function cmp(x,y,now){const none=!y.all.length,v=t=>none?"No record":t;return[["
 /* ---------- the tables behind the Excel and CSV files ---------- */
 const OUT=["Outage","Feeder","Place supplied","Type","Power off","Crew sent","Fault found","Crew clear","Power back","Customers told","Cause","Fault place","Relay","Customers off","Load kW","Minutes off","kWh not supplied","Counted as an outage","Corrections"],OUT2=[...OUT,"Began before this period"];
 const outRows=(l,now)=>l.map(o=>[o.code,FN[o.f].name,o.area,TN[o.type],o.off,o.sent,o.found,o.clear,o.on,o.told,CN[o.cause]||"",o.loc,o.relay,o.cust,o.kw,Math.round(mins(o,now)*100)/100,Math.round(kwh(o,now)*100)/100,o.type!=="planned"&&mins(o,now)>cfg.shortMin?"Yes":"No",o.fixes]);
+/* an outage that began earlier is shown again, but it is counted on the day it began */
+const oldRows=(l,now)=>outRows(l,now).map(q=>{q[17]="No, began earlier";return q});
 const REP=["Report","Received","Through","Type","Place","Feeder","Neighbours off too","Note","Checked","Closed","Tied to outage"];
 const repRows=(s,l)=>l.map(r=>[r.n,r.t,CH[r.ch],KIND[r.kind],r.place,r.f?FN[r.f].name:"",r.neigh,r.note,r.seen,r.done,(D.evOf(s,r)||{}).code||""]);
 const LOG=["When","Who","Outage","What was recorded","Why"];const logRows=(s,from,to)=>s.log.filter(l=>l.t>=from&&l.t<to).map(l=>[l.t,l.by,(s.byO[l.o]||{}).code||"",l.x,l.y]);
@@ -86,4 +88,4 @@ function period(kind,v,now){const today=day0(ymd(now));
  if(kind==="month"){if(!v)return{from:today-29*DAY,to:today+DAY,label:"in the last 30 days"};const[y,m]=v.split("-").map(Number),f=day0(`${y}-${String(m).padStart(2,"0")}-01`),e=m===12?`${y+1}-01-01`:`${y}-${String(m+1).padStart(2,"0")}-01`;return{from:f,to:day0(e),label:`in ${D.MON[m-1]} ${y}`}}
  return{from:0,to:now+1}}
 const file=(id,r)=>S0(`${r.co} ${R[id].n} ${id==="one"?r.period:id==="shift"?ymd(r.now)+" "+hm(r.now).replace(":",""):ymd(r.from)+(r.end-r.from>DAY?" to "+ymd(r.end-1):"")}`),S0=t=>t.replace(/[^\w .()-]+/g," ").replace(/ +/g," ").trim();
-return{R,range,OUT,OUT2,REP,LOG,TIMES,outRows,repRows,logRows,csv,period,week0,file,money,stamp}});
+return{R,range,OUT,OUT2,REP,LOG,TIMES,outRows,oldRows,repRows,logRows,csv,period,week0,file,money,stamp}});

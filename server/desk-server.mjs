@@ -38,16 +38,16 @@ async function put(store, e) { await store.set(`e/${pad(e.t)}-${e.id}`, e); retu
 const event = (k, x, by, now) => { const e = D.clean({id: id(), t: now, by, k, ...x}); if (!e) throw new Error("bad event"); return e; };
 
 /* ---------- what customers may do, whichever channel they come from ---------- */
-function customer(store, now, ch) {
+function customer(store, now, ch, who) {
   const st = async () => (await load(store)).state;
   return {
     async report(f) {
       const s = await st(); let n; do { n = 100000 + randomBytes(4).readUInt32BE(0) % 900000; } while (s.byR[n]);
       await put(store, event("rep", {kind: f.kind, place: f.place, f: D.PF[f.place] || (D.FN[f.f] ? f.f : ""), neigh: f.neigh, note: f.note, of: f.of || 0, ch, n}, "Customer", now()));
-      if (f.kind === "danger") await store.alert?.(n, f.place || "", f.note || "");
+      if (f.kind === "danger") await store.alert?.(n, f.place || "", f.note || "", who);
       return {n};
     },
-    async amend(n, f) { await put(store, event("add", {n, ...f}, "Customer", now())); await store.alert?.(n, f.place || "", f.note || ""); },
+    async amend(n, f) { await put(store, event("add", {n, ...f}, "Customer", now())); await store.alert?.(n, f.place || "", f.note || "", who); },
     async close(n, how) { await put(store, event("done", {n, how}, "Customer", now())); },
     async look(n, pg) { const s = await st(), r = s.byR[n]; return r ? {t: D.told(s, r, now(), pg), off: r.done == null} : null; },
     async news(place, pg) { return D.notices(await st(), now(), pg).filter(x => !place || (x.f === D.PF[place] && !x.part && (!x.area || x.area === place))); }
@@ -59,7 +59,7 @@ const MONTH = 30 * D.DAY;
 async function converse(ctx, ch, to, text, key) {
   const k = `c/${ch}/${hash(to)}`, c = (await ctx.store.get(k)) || {s: makeBot(D)({}).fresh(ch), to: String(to), out: []};
   if (c.at && ctx.now() - c.at > 30 * D.MIN && c.s.st !== "back") c.s.st = "menu";
-  const out = await makeBot(D)(customer(ctx.store, ctx.now, ch)).say(c.s, text, key);
+  const out = await makeBot(D)(customer(ctx.store, ctx.now, ch, hash(to))).say(c.s, text, key);
   c.at = ctx.now(); await ctx.store.set(k, c); return out;
 }
 async function sendOut(ctx, ch, to, m) {
@@ -85,9 +85,10 @@ async function tellAll(ctx) {
 
 /* nobody may flood the desk or the staff phones, and nobody in danger may be turned away.
    A chat may send 60 messages in ten minutes, and an address 300, because many phones on one mobile network share an address.
-   A danger report is always saved; only the alerts to staff phones are held to ten in ten minutes from one address. */
+   A danger report, and the answer to “where is it?”, are always saved. */
 const tries = new Map();
 function busy(ip, t, max) { if (!ip) return false; const l = (tries.get(ip) || []).filter(x => t - x < 6e5); l.push(t); tries.set(ip, l); if (tries.size > 5000) tries.clear(); return l.length > max; }
+function busy1(k, t) { const l = tries.get(k) || [0]; if (t - l[0] < 6e4) return true; tries.set(k, [t]); return false; }
 /* contact details are needed only to answer, so they go after 30 days; the marks for messages already read go after three */
 export async function tidy(ctx) {
   const t = ctx.now(); let n = 0;
@@ -100,9 +101,10 @@ async function body(req, max = 60000) { const t = await req.text(); if (t.length
 export async function handle(req, ctx) {
   const url = new URL(req.url), p = url.pathname.replace(/\/+$/, ""), m = req.method, {env, now} = ctx;
   const ip = req.headers.get("x-nf-client-connection-ip") || ctx.ip || "", slow = () => json({error: "Too many messages from here. Please wait ten minutes. " + D.sos(0)}, 429);
-  const store = {...ctx.store, root: ctx.store, alert: async (n, place, note) => {
-    if (busy("alert " + ip, now(), 10)) return;
-    const t = `DANGER report ${n}. ${place || "Place to follow"}. ${note}`.trim();
+  const store = {...ctx.store, root: ctx.store, alert: async (n, place, note, who = ip) => {
+    /* one person can set off four alerts in ten minutes. If thirty come from different people, the phones get one line a minute instead. */
+    if (busy("alert " + who, now(), 4)) return; const flood = busy("alerts", now(), 30); if (flood && busy1("flood", now())) return;
+    const t = flood ? "More danger reports are arriving. Open the desk now." : `DANGER report ${n}. ${place || "Place to follow"}. ${note}`.trim();
     for (const k of await ctx.store.list("staff/")) { const c = await ctx.store.get(k); if (c) await sendOut(ctx, "telegram", c.to, {t}).catch(() => {}); }
   }};
   const cx = {...ctx, store}, staff = (env.DESK_KEY || "").length >= 8 && same(req.headers.get("x-desk-key"), env.DESK_KEY);
@@ -117,7 +119,7 @@ export async function handle(req, ctx) {
     const look = /^\/api\/report\/(\d{6})$/.exec(p);
     if (look && m === "GET") { const x = await customer(store, now, "web").look(+look[1], url.searchParams.has("pg")); return x ? json(x) : json({error: "No report has that number."}, 404); }
     if (p === "/api/chat") {
-      if (m === "POST") { const {j} = await body(req, 4000); if (!/^[a-z0-9]{20,48}$/.test(j.sid || "")) return json({error: "No chat."}, 400); if ((busy("chat " + j.sid, now(), 60) || busy(ip, now(), 300)) && j.key !== "danger" && !makeBot(D).hot(j.text || "")) return slow(); return json({out: await converse(cx, "chat", j.sid, String(j.text || ""), String(j.key || "").slice(0, 12))}); }
+      if (m === "POST") { const {j} = await body(req, 4000); if (!/^[a-z0-9]{20,48}$/.test(j.sid || "")) return json({error: "No chat."}, 400); if ((busy("chat " + j.sid, now(), 60) || busy(ip, now(), 300)) && j.key !== "danger" && !makeBot(D).hot(j.text || "") && ((await store.get(`c/chat/${hash(j.sid)}`)) || {s: {}}).s.st !== "danger") return slow(); return json({out: await converse(cx, "chat", j.sid, String(j.text || ""), String(j.key || "").slice(0, 12))}); }
       const sid = url.searchParams.get("sid") || "", k = `c/chat/${hash(sid)}`, c = /^[a-z0-9]{20,48}$/.test(sid) && await store.get(k); if (!c || !c.out.length) return json({out: []});
       const out = c.out; c.out = []; await store.set(k, c); return json({out: out.map(({t, b, al}) => ({t, b, al}))});
     }

@@ -67,7 +67,7 @@ A live deploy uses 15 of the free plan's 300 monthly credits, and when the credi
 https://api.telegram.org/bot<TELEGRAM_TOKEN>/setWebhook?url=https://<your-site>/hook/telegram&secret_token=<TELEGRAM_SECRET>
 ```
 
-Staff who send the bot `/staff` and the desk key get every danger report on their phone, and yesterday's report as a PDF at 07:00.
+Staff who send the bot `/staff` and the desk key get danger reports on their phone as they arrive, and yesterday's report as a PDF at 07:00. If more than thirty alerts come in ten minutes, the phone gets one line a minute that says to open the desk.
 
 **WhatsApp on Netlify.** Make an app at [developers.facebook.com](https://developers.facebook.com), add WhatsApp, and set the four `WA_` values. Under Configuration, set the callback address to `https://<your-site>/hook/whatsapp`, the verify token to your `WA_VERIFY`, and subscribe to `messages`. Meta gives a free test number that can write to five phones.
 
