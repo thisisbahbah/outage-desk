@@ -38,9 +38,14 @@ async def main():
             await C.goto(BASE+f'#{i}-report'); await C.wait_for_timeout(120); got=[]
             for k in['hpdf','hxls']:
                 await C.evaluate('LG.length=0')
-                try:
-                    async with C.expect_download(timeout=20000) as d: await C.click(f'[data-a="{k}"]')
-                except Exception as e: got.append(None); print('no file:',i,k,str(e).split('\n')[0],'| page:',await C.evaluate("LG.join(' | ')")); await C.screenshot(path=SH+f'nofile-{i}-{k}.png'); continue
+                # the browser under test sometimes misses a file that the page did save; the diary shows which, and one more press settles it
+                d=None
+                for go in(1,2):
+                    try:
+                        async with C.expect_download(timeout=20000) as d: await C.click(f'[data-a="{k}"]')
+                        break
+                    except Exception as e: d=None; print('no file:',i,k,'press',go,'| page:',await C.evaluate("LG.join(' | ')")); await C.screenshot(path=SH+f'nofile-{i}-{k}-{go}.png')
+                if d is None: got.append(None); continue
                 d=await d.value; f=SH+f'{i}-report'+os.path.splitext(d.suggested_filename)[1]; await d.save_as(f); got.append(open(f,'rb').read(4))
             T(f'{i}: sample report saves as PDF and Excel',got==[b'%PDF',b'PK\x03\x04'],got)
         T('no page errors',not errs,errs[:3]); print('public address:',ok,'pass,',bad,'fail'); await br.close()

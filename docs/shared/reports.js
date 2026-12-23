@@ -6,11 +6,11 @@ const{nf,word,many,span,hm,dhm,when,ymd,day0,dLong,FN,CN,TN,SN,CH,KIND,DAY,MIN,m
 const N="₦",money=v=>v>=1e6?N+nf(v/1e6,2)+" million":N+nf(v),min0=v=>v==null?"not recorded":nf(v)+" min";
 const kind=o=>o.type==="planned"?"Planned work":CN[o.cause]||"Not recorded",place=o=>o.loc||"",low=s=>s.charAt(0).toLowerCase()+s.slice(1);
 const range=(a,b)=>{const x=D.D(a),y=D.D(b-1),f=(d,m,j)=>d.getUTCDate()+(m?" "+D.MON[d.getUTCMonth()]:"")+(j?" "+d.getUTCFullYear():"");if(dLong(a)===dLong(b-1))return dLong(a);const j=x.getUTCFullYear()!==y.getUTCFullYear(),m=j||x.getUTCMonth()!==y.getUTCMonth();return`${f(x,m,j)} to ${f(y,1,1)}`};
-function lead(x,now,what){const n=x.big.length,w=x.old.filter(o=>o.type!=="planned");let t;
+function lead(x,now,what,unit){const n=x.big.length,w=x.old.filter(o=>o.type!=="planned");let t;
  if(!n)t=x.brief.length?`No new outage lasted more than ${cfg.shortMin} minutes ${what}. ${word(x.brief.length)} brief ${many(x.brief.length,"trip")} came straight back.`:`No new outage was recorded ${what}.`;
  else t=`${word(n)} ${many(n,"outage")} longer than ${cfg.shortMin} minutes ${what}. ${n===1?"It":"Together they"} kept ${nf(x.ens)} kWh from customers, up to ${money(x.money)} of sales.`;
- const o=x.open.length;if(o)t+=` ${word(o)} ${o===1?"is":"are"} still open.`;if(w.length)t+=` ${w.length===1?`${name(w[0])} was already off when it began`:`${word(w.length)} earlier outages were already open when it began`}${w.some(isOff)?w.length===1?", and is still off":", and "+(w.every(isOff)?"all are":"some are")+" still off":""}.`;return t}
-const before=(x,now)=>x.old.length?[{h:"Still off from before",table:list(x.old,now)}]:[]
+ const o=x.open.length;if(o)t+=` ${word(o)} new ${many(o,"outage")} ${o===1?"is":"are"} still open.`;if(w.length)t+=` ${w.length===1?`${name(w[0])} was already off when the ${unit||"period"} began`:`${word(w.length)} earlier outages were already open when the ${unit||"period"} began`}${w.some(isOff)?w.length===1?", and is still off":", and "+(w.every(isOff)?"all are":"some are")+" still off":""}.`;return t}
+const before=(x,now,p)=>x.old.length?[{h:"Off from before",table:{head:["Off","Feeder or place","Cause and place","Back","Lasted","kWh in this period"],num:[4,5],w:[1.25,1.55,2.1,1.25,1.05,1.1],rows:x.old.map(o=>[dhm(o.off),name(o),kind(o)+(place(o)?", "+place(o):""),o.on==null?"Still off":dhm(o.on),span(mins(o,now)),nf(o.kw*Math.max(0,Math.min(o.on==null?now:o.on,p.to,now)-p.from)/D.H)])}}]:[]
 function todo(s,x,now){const a=[];
  [...x.old.filter(isOff),...x.open].filter(o=>o.type!=="planned").forEach(o=>a.push(`${name(o)} is still off. It has been off for ${span(mins(o,now))}.`));
  x.rpt.slice(0,3).forEach(([l,n])=>a.push(`${l} failed ${n===2?"twice":n+" times"}. Inspect it and plan a lasting repair.`));
@@ -19,23 +19,23 @@ function todo(s,x,now){const a=[];
  if(x.find!=null&&x.send!=null&&x.mend!=null&&x.faults.length>1&&x.find>=x.send&&x.find>=x.mend)a.push(`Finding the fault takes longest, ${nf(x.find)} minutes on average. Look first where the feeder failed before.`);
  x.dan.filter(r=>r.seen==null||r.seen-r.t>5*MIN).slice(0,3).forEach(r=>a.push(r.seen==null?`Danger report ${r.n} has not been checked.`:`Danger report ${r.n} waited ${nf((r.seen-r.t)/MIN)} minutes to be checked. Aim for under 5.`));
  return a.length?a:["Nothing to follow up."]}
-const kp=(x,now)=>[[nf(x.big.length),`${many(x.big.length,"outage")} longer than ${cfg.shortMin} minutes`],[nf(x.ens),"kWh not supplied"],[x.longest?span(mins(x.longest,now)):"0 min","longest outage"],[nf(x.brief.length),`brief ${many(x.brief.length,"trip")}`]];
+const kp=(x,now)=>x.old.some(o=>o.type!=="planned")?[[nf(x.big.length),`new ${many(x.big.length,"outage")} longer than ${cfg.shortMin} minutes`],[nf(x.ens),"kWh not supplied, new outages"],[nf(x.oldKwh),"kWh in this period, outages from before"],[x.longest?span(mins(x.longest,now)):"0 min","longest new outage"]]:[[nf(x.big.length),`${many(x.big.length,"outage")} longer than ${cfg.shortMin} minutes`],[nf(x.ens),"kWh not supplied"],[x.longest?span(mins(x.longest,now)):"0 min","longest outage"],[nf(x.brief.length),`brief ${many(x.brief.length,"trip")}`]];
 const list=(l,now,day)=>({head:["Off",day?"Where":"Feeder or place","Cause and place","Back","Lasted","Customers","kWh"],num:[4,5,6],w:[day?.8:1.25,1.55,2.1,day?.9:1.25,1.05,1.05,.75],rows:l.map(o=>[day?when(o.off,day):dhm(o.off),name(o),kind(o)+(place(o)?", "+place(o):""),o.on==null?"Still off":day?when(o.on,day):dhm(o.on),span(mins(o,now)),nf(o.cust),nf(kwh(o,now))])});
 const people=x=>{const b=[];if(x.rep.length){b.push({h:"What customers reported",table:{head:["Type","Reports"],num:[1],w:[4,1],rows:x.byK.map(([k,n])=>[k,nf(n)])}});b.push({h:"How they reached us",bars:x.byCh,u:""})}
  if(x.dan.length)b.push({h:"Danger reports",table:{head:["Report","Received","Where","Checked after"],w:[.8,1.2,2.4,1.1],rows:x.dan.slice(0,20).map(r=>[String(r.n),dhm(r.t),r.place||"Not given",r.seen==null?"Not checked":min0((r.seen-r.t)/MIN)])}});return b};
 const why0=`“Up to” is used because some of that energy is bought later, when power is back. Planned work is counted on its own. Trips of ${cfg.shortMin} minutes or less are listed but not counted. An outage counts on the day it began.`;
 const base=(s,title,to,from,end,now)=>({title,to,from,end,period:range(from,end),made:`Written ${dhm(now)} from ${nf(s.out.length)} outage records`,co:cfg.co,note:cfg.sample?cfg.note:"",now});
 const R={
- day:{n:"Daily fault report",say:"One day, every outage",make(s,p,now){const x=D.figures(s,p.from,p.to,now),b=before(x,now);
+ day:{n:"Daily fault report",say:"One day, every outage",make(s,p,now){const x=D.figures(s,p.from,p.to,now),b=before(x,now,p);
   if(x.un.length)b.push({h:"Outages",table:list(x.un,now,p.from+DAY/2)});if(x.plan.length)b.push({h:"Planned work",table:list(x.plan,now,p.from+DAY/2)});
   if(x.faults.length)b.push({h:"Where the time went",table:{head:["Outage","Off to crew sent","Crew sent to found","Found to power back"],num:[1,2,3],w:[2,1.2,1.2,1.3],rows:x.faults.map(o=>[name(o),...[["off","sent"],["sent","found"],["found","on"]].map(([a,c])=>o[a]!=null&&o[c]!=null?min0((o[c]-o[a])/MIN):"not recorded")])}});
-  return{...base(s,"Daily fault report","The control room supervisor",p.from,p.to,now),lead:lead(x,now,p.from===day0(ymd(now))?"today, so far":"on "+dLong(p.from)),k:kp(x,now),b:b.concat(people(x)),act:todo(s,x,now),foot:why0,x}}},
- week:{n:"Weekly outage report",say:"For the Managing Director",make(s,p,now){const x=D.figures(s,p.from,p.to,now),y=D.figures(s,p.from-(p.to-p.from),p.from,now),b=before(x,now);
+  return{...base(s,"Daily fault report","The control room supervisor",p.from,p.to,now),lead:lead(x,now,p.from===day0(ymd(now))?"today, so far":"on "+dLong(p.from),"day"),k:kp(x,now),b:b.concat(people(x)),act:todo(s,x,now),foot:why0,x}}},
+ week:{n:"Weekly outage report",say:"For the Managing Director",make(s,p,now){const x=D.figures(s,p.from,p.to,now),y=D.figures(s,p.from-(p.to-p.from),p.from,now),b=before(x,now,p);
   if(x.byF.length)b.push({h:"kWh not supplied, by feeder",bars:x.byF,u:""});
   if(x.big.length)b.push({h:"The outages",table:list(x.big,now)});
   b.push({h:"Against the week before",table:{head:["","The week before","This week"],num:[1,2],w:[3,1.2,1.2],rows:cmp(x,y,now)}});if(x.byC.length)b.push({h:"Causes",bars:x.byC,u:""});
-  return{...base(s,"Weekly outage report","The Managing Director",p.from,p.to,now),lead:lead(x,now,"this week"),k:kp(x,now),b:b.concat(people(x)),act:todo(s,x,now),foot:why0,x}}},
- month:{n:"Monthly outage report",say:"With reliability figures",make(s,p,now){const x=D.figures(s,p.from,p.to,now),y=D.figures(s,p.from-(p.to-p.from),p.from,now),b=before(x,now);
+  return{...base(s,"Weekly outage report","The Managing Director",p.from,p.to,now),lead:lead(x,now,"this week","week"),k:kp(x,now),b:b.concat(people(x)),act:todo(s,x,now),foot:why0,x}}},
+ month:{n:"Monthly outage report",say:"With reliability figures",make(s,p,now){const x=D.figures(s,p.from,p.to,now),y=D.figures(s,p.from-(p.to-p.from),p.from,now),b=before(x,now,p);
   if(x.byF.length)b.push({h:"kWh not supplied, by feeder",bars:x.byF,u:""});
   b.push({h:"How reliable supply was",table:{head:["Measure","What it means",""],num:[2],w:[.8,4,1.1],rows:[["SAIFI",`Outages the average customer had. All ${nf(D.CUSTS)} customers are counted.`,nf(x.saifi,2)],["SAIDI","Minutes the average customer was off",nf(x.saidi)+" min"],["CAIDI","Minutes one outage lasted for a customer who had it",nf(x.caidi)+" min"]]}});
   if(x.byC.length)b.push({h:"Causes, number of outages",bars:x.byC,u:""});
@@ -44,7 +44,7 @@ const R={
   b.push({h:"Against the period before",table:{head:["","Before","This period"],num:[1,2],w:[3,1.2,1.2],rows:cmp(x,y,now)}});
   if(x.big.length)b.push({h:"Every outage",table:list(x.big,now)});if(x.plan.length)b.push({h:"Planned work, counted on its own",table:list(x.plan,now)});
   const ok=x.un.length-x.missing.length;b.push({h:"How complete the record is",p:x.un.length?`${nf(ok)} of ${nf(x.un.length)} records have nothing missing.`:"There are no records in this period."});
-  return{...base(s,"Monthly outage report","The Managing Director and the board",p.from,p.to,now),lead:lead(x,now,p.label||"in this period"),k:[...kp(x,now).slice(0,2),[nf(x.saifi,2),"outages for the average customer"],[nf(x.saidi)+" min","off for the average customer"]],b:b.concat(people(x)),act:todo(s,x,now),foot:why0+" SAIFI, SAIDI and CAIDI follow IEEE 1366, using the customer numbers in the record.",x}}},
+  return{...base(s,"Monthly outage report","The Managing Director and the board",p.from,p.to,now),lead:lead(x,now,p.label||"in this period"),k:[...kp(x,now).slice(0,x.oldKwh?3:2),[nf(x.saifi,2),"outages for the average customer"],[nf(x.saidi)+" min","off for the average customer"]],b:b.concat(people(x)),act:todo(s,x,now),foot:why0+" SAIFI, SAIDI and CAIDI follow IEEE 1366, using the customer numbers in the record.",x}}},
  one:{n:"One outage",say:"The full record of a fault",make(s,p,now){const o=s.byO[p.o]||s.out[s.out.length-1];if(!o)return null;const L=s.rep.filter(r=>D.evOf(s,r)===o),end=o.on==null?now:o.on,f=D.isOff(o);
   const st=[["Power off",o.off],...D.STEPS.map(([k,n])=>[n,o[k]])];let prev=null;
   const rows=st.map(([n,t])=>{const g=t!=null&&prev!=null?"+"+span((t-prev)/MIN):"";if(t!=null)prev=t;return[n+(n==="Fault found"&&o.found!=null?`: ${low(CN[o.cause]||"no cause written")}${o.loc?", "+o.loc:""}`:""),t==null?"Not recorded":dhm(t),g]});
@@ -70,7 +70,7 @@ const R={
   return{...base(s,"Shift handover","The next shift",from,now+1,now),period:`The 12 hours to ${dhm(now)}`,lead:op.length||dn.length?`${op.length?`${word(op.length)} ${many(op.length,"outage")} ${op.length===1?"is":"are"} open`:"No outage is open"}${dn.length?`, and ${dn.length===1?"one danger report is":nf(dn.length)+" danger reports are"} not closed`:""}.`:"Everything is on, and nothing is open.",k:[[nf(op.length),many(op.length,"open outage")],[nf(dn.length),`danger ${many(dn.length,"report")} open`],[nf(x.big.length),"outages in 12 hours, longer than "+cfg.shortMin+" minutes"],[nf(x.rep.length),"customer reports in 12 hours"]],b,act,foot:"Read this with the next shift before you leave.",x}}}};
 function cmp(x,y,now){const none=!y.all.length,v=t=>none?"No record":t;return[["Outages longer than "+cfg.shortMin+" minutes",v(nf(y.big.length)),nf(x.big.length)],["kWh not supplied",v(nf(y.ens)),nf(x.ens)],["Minutes to find a fault, on average",v(y.find==null?"None":nf(y.find)),x.find==null?"None":nf(x.find)],["Customer reports",v(nf(y.rep.length)),nf(x.rep.length)]]}
 /* ---------- the tables behind the Excel and CSV files ---------- */
-const OUT=["Outage","Feeder","Place supplied","Type","Power off","Crew sent","Fault found","Crew clear","Power back","Customers told","Cause","Fault place","Relay","Customers off","Load kW","Minutes off","kWh not supplied","Counted as an outage","Corrections"];
+const OUT=["Outage","Feeder","Place supplied","Type","Power off","Crew sent","Fault found","Crew clear","Power back","Customers told","Cause","Fault place","Relay","Customers off","Load kW","Minutes off","kWh not supplied","Counted as an outage","Corrections"],OUT2=[...OUT,"Began before this period"];
 const outRows=(l,now)=>l.map(o=>[o.code,FN[o.f].name,o.area,TN[o.type],o.off,o.sent,o.found,o.clear,o.on,o.told,CN[o.cause]||"",o.loc,o.relay,o.cust,o.kw,Math.round(mins(o,now)*100)/100,Math.round(kwh(o,now)*100)/100,o.type!=="planned"&&mins(o,now)>cfg.shortMin?"Yes":"No",o.fixes]);
 const REP=["Report","Received","Through","Type","Place","Feeder","Neighbours off too","Note","Checked","Closed","Tied to outage"];
 const repRows=(s,l)=>l.map(r=>[r.n,r.t,CH[r.ch],KIND[r.kind],r.place,r.f?FN[r.f].name:"",r.neigh,r.note,r.seen,r.done,(D.evOf(s,r)||{}).code||""]);
@@ -86,4 +86,4 @@ function period(kind,v,now){const today=day0(ymd(now));
  if(kind==="month"){if(!v)return{from:today-29*DAY,to:today+DAY,label:"in the last 30 days"};const[y,m]=v.split("-").map(Number),f=day0(`${y}-${String(m).padStart(2,"0")}-01`),e=m===12?`${y+1}-01-01`:`${y}-${String(m+1).padStart(2,"0")}-01`;return{from:f,to:day0(e),label:`in ${D.MON[m-1]} ${y}`}}
  return{from:0,to:now+1}}
 const file=(id,r)=>S0(`${r.co} ${R[id].n} ${id==="one"?r.period:id==="shift"?ymd(r.now)+" "+hm(r.now).replace(":",""):ymd(r.from)+(r.end-r.from>DAY?" to "+ymd(r.end-1):"")}`),S0=t=>t.replace(/[^\w .()-]+/g," ").replace(/ +/g," ").trim();
-return{R,range,OUT,REP,LOG,TIMES,outRows,repRows,logRows,csv,period,week0,file,money,stamp}});
+return{R,range,OUT,OUT2,REP,LOG,TIMES,outRows,repRows,logRows,csv,period,week0,file,money,stamp}});

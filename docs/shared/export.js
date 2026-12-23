@@ -4,7 +4,7 @@
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])),nf=(n,d=0)=>Number(n||0).toLocaleString("en-GB",{minimumFractionDigits:d,maximumFractionDigits:d});
 /* ---------- on the screen ---------- */
 function html(r){const num=(t,i)=>(t.num||[]).includes(i)?' class="num"':"";
- const tb=t=>`<div class="scroll"><table>${t.head.some(Boolean)?`<thead><tr>${t.head.map((h,i)=>`<th${num(t,i)}>${esc(h)}</th>`).join("")}</tr></thead>`:""}<tbody>${t.rows.map(x=>`<tr>${x.map((c,i)=>`<td${num(t,i)}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+ const tb=t=>`<div class="scroll"><table class="${t.head.length>4?"wide":""}">${t.head.some(Boolean)?`<thead><tr>${t.head.map((h,i)=>`<th${num(t,i)}>${esc(h)}</th>`).join("")}</tr></thead>`:""}<tbody>${t.rows.map(x=>`<tr>${x.map((c,i)=>`<td${num(t,i)}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
  const bars=b=>{const m=Math.max(...b.bars.map(x=>x[1]),1);return b.bars.map(([n,v])=>`<div class="bar"><span>${esc(n)}</span><i style="width:${v?Math.max(1,v/m*100):0}%"></i><em>${nf(v)}${esc(b.u||"")}</em></div>`).join("")};
  return`<article class="a4"><header><b>${esc(r.co)}</b><span>${esc(r.period)}</span></header><h1>${esc(r.title)}</h1><p class="to">To: ${esc(r.to)}</p><p class="lead">${esc(r.lead)}</p><div class="kpi">${r.k.map(([v,l])=>`<div><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("")}</div>${r.b.map(b=>`<section><h2>${esc(b.h)}</h2>${b.bars?bars(b):b.table?tb(b.table):b.ul?`<ul>${b.ul.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:b.sign?`<div class="sign">${b.sign.map(x=>`<span>${esc(x)}</span>`).join("")}</div>`:`<p>${esc(b.p)}</p>`}</section>`).join("")}<section><h2>What to do next</h2><ul>${r.act.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></section><footer><p>${esc(r.foot||"")}</p><p>${esc(r.made)}. ${esc(r.note||"")}</p></footer></article>`}
 /* ---------- PDF ---------- */
@@ -63,6 +63,7 @@ function xlsx(r,Excel,more){
   /* sheet 3: one row for each outage; minutes, kWh and the yes or no are formulas */
   const O=grid("Outages",R.OUT,R.outRows(outs,r.now),R.TIMES.out,[23,12,20,26,19,19,19,19,19,19,30,16,27,14,10,12,17,20,12]);
   outs.forEach((o,j)=>{const n=j+2,mi=D.mins(o,r.now);put(O,`P${n}`,{formula:`(IF(I${n}="",Figures!$B$7,I${n})-E${n})*1440`,result:mi},{right:1,f:"#,##0",line:TH});put(O,`Q${n}`,{formula:`O${n}*P${n}/60`,result:D.kwh(o,r.now)},{right:1,f:"#,##0",line:TH});put(O,`R${n}`,{formula:`IF(AND(D${n}<>"Planned work",ROUND(P${n},3)>Figures!$B$5),"Yes","No")`,result:o.type!=="planned"&&mi>D.cfg.shortMin?"Yes":"No"},{line:TH})});
+  if(x.old.length)grid("Off from before",R.OUT,R.outRows(x.old,r.now),R.TIMES.out,[23,12,20,26,19,19,19,19,19,19,30,16,27,14,10,12,17,20,12]);
   grid("Customer reports",R.REP,R.repRows(s,reps),R.TIMES.rep,[11,19,15,13,24,12,19,34,19,19,23]);
   grid("Changes",R.LOG,R.logRows(s,r.from,Math.max(r.end,r.now+1)),R.TIMES.log,[19,20,23,58,40])}
  return wb}

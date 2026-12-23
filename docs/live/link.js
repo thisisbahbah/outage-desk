@@ -51,7 +51,7 @@ const link={mode:"",code:"",es:null,key:null,topic:"",out:[],busy:false,rev:"",t
 const srv={on:false,base:CFG.server||""};
 const api=(p,o={})=>fetch(`${srv.base}/api/${p}`,{cache:"no-store",...o,headers:{...(o.body?{"Content-Type":"application/json"}:{}),...(o.staff?{"X-Desk-Key":me.key}:{})}});
 const remote={
- async report(f){const r=await api("report",{method:"POST",body:JSON.stringify(f)});if(!r.ok)throw new Error();return r.json()},
+ async report(f){const r=await api("report",{method:"POST",body:JSON.stringify(f)});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"");return r.json()},
  async look(n,pg){const r=await api(`report/${n}${pg?"?pg=1":""}`);return r.ok?r.json():null},
  async news(place,pg){const r=await api("public"+(pg?"?pg=1":""));const l=(await r.json()).notices;return l.filter(x=>!place||(x.f===D.PF[place]&&!x.part&&(!x.area||x.area===place)))}};
 /* staff devices hold the whole record; a customer's device on a site with a server asks the server */

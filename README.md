@@ -23,9 +23,10 @@ The record stays on your device. Linked devices pass it through three free servi
 ## What it will not let you do
 
 - Record power back while a crew has not said the line is clear.
-- Record power back while a danger report on that feeder has not been checked, or while an unchecked one has no feeder yet.
+- Record power back while a danger report on that feeder has not been checked, or while any open one has no feeder yet.
 - Change a time without a reason. The old time stays in the log.
 - Record a step before the one that must come first, or at a time that has not come yet.
+- Record the same feeder as off twice at once.
 
 It only keeps the record. It cannot switch anything on or off.
 
@@ -99,7 +100,7 @@ Every Excel report has the same sums as live formulas, so you can check them or 
 
 Every change runs the tests in [`tests/`](tests) and goes online only if they pass. They then run again on the public address. They cover the full path from a report to the saved files, and they compare each PDF, Excel and CSV file with the screen, number by number.
 
-Not yet run in a real account: the Google Forms script, the Microsoft 365 lists, AppSheet, ODK Central, WhatsApp, and the Netlify server. Their logic is tested against stand-ins.
+Not yet run in a real account: Google Forms, Microsoft 365, AppSheet, ODK Central, WhatsApp and Netlify. The Google script, WhatsApp and the server are tested against stand-ins. The ODK forms passed ODK's own checker. The Microsoft 365 lists and AppSheet are written steps, not yet tested.
 
 ## Folders
 

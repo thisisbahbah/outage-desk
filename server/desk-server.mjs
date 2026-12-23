@@ -83,9 +83,11 @@ async function tellAll(ctx) {
   return n;
 }
 
-/* one address may send 40 reports or chat messages in ten minutes, so nobody can flood the desk or the staff phones */
+/* nobody may flood the desk or the staff phones, and nobody in danger may be turned away.
+   A chat may send 60 messages in ten minutes, and an address 300, because many phones on one mobile network share an address.
+   A danger report is always saved; only the alerts to staff phones are held to ten in ten minutes from one address. */
 const tries = new Map();
-function busy(ip, t) { if (!ip) return false; const l = (tries.get(ip) || []).filter(x => t - x < 6e5); l.push(t); tries.set(ip, l); if (tries.size > 5000) tries.clear(); return l.length > 40; }
+function busy(ip, t, max) { if (!ip) return false; const l = (tries.get(ip) || []).filter(x => t - x < 6e5); l.push(t); tries.set(ip, l); if (tries.size > 5000) tries.clear(); return l.length > max; }
 /* contact details are needed only to answer, so they go after 30 days; the marks for messages already read go after three */
 export async function tidy(ctx) {
   const t = ctx.now(); let n = 0;
@@ -97,24 +99,25 @@ async function body(req, max = 60000) { const t = await req.text(); if (t.length
 
 export async function handle(req, ctx) {
   const url = new URL(req.url), p = url.pathname.replace(/\/+$/, ""), m = req.method, {env, now} = ctx;
+  const ip = req.headers.get("x-nf-client-connection-ip") || ctx.ip || "", slow = () => json({error: "Too many messages from here. Please wait ten minutes. " + D.sos(0)}, 429);
   const store = {...ctx.store, root: ctx.store, alert: async (n, place, note) => {
+    if (busy("alert " + ip, now(), 10)) return;
     const t = `DANGER report ${n}. ${place || "Place to follow"}. ${note}`.trim();
     for (const k of await ctx.store.list("staff/")) { const c = await ctx.store.get(k); if (c) await sendOut(ctx, "telegram", c.to, {t}).catch(() => {}); }
   }};
   const cx = {...ctx, store}, staff = (env.DESK_KEY || "").length >= 8 && same(req.headers.get("x-desk-key"), env.DESK_KEY);
   try {
-    if (m === "POST" && (p === "/api/report" || p === "/api/chat") && busy(req.headers.get("x-nf-client-connection-ip") || ctx.ip, now())) return json({error: "Too many reports from here. Wait ten minutes. In danger, call."}, 429);
     if (p === "/api/health") return json({desk: 1, staff: !!env.DESK_KEY, telegram: !!env.TELEGRAM_TOKEN, whatsapp: !!env.WA_TOKEN, partner: !!env.PARTNER_KEY});
     if (p === "/api/public" && m === "GET") { const s = (await load(store)).state, pg = url.searchParams.has("pg"); return json({now: now(), notices: D.notices(s, now(), pg)}); }
     if (p === "/api/report" && m === "POST") {
       const {j} = await body(req, 4000), kind = ["nopower", "danger", "nocredit", "request"].includes(j.kind) ? j.kind : null;
-      if (!kind) return json({error: "Say what is wrong."}, 400);
+      if (!kind) return json({error: "Say what is wrong."}, 400); if (busy(ip, now(), 300) && kind !== "danger") return slow();
       return json(await customer(store, now, "web").report({kind, place: D.S(j.place, 80), f: j.f, neigh: j.neigh, note: j.note}));
     }
     const look = /^\/api\/report\/(\d{6})$/.exec(p);
     if (look && m === "GET") { const x = await customer(store, now, "web").look(+look[1], url.searchParams.has("pg")); return x ? json(x) : json({error: "No report has that number."}, 404); }
     if (p === "/api/chat") {
-      if (m === "POST") { const {j} = await body(req, 4000); if (!/^[a-z0-9]{20,48}$/.test(j.sid || "")) return json({error: "No chat."}, 400); return json({out: await converse(cx, "chat", j.sid, String(j.text || ""), String(j.key || "").slice(0, 12))}); }
+      if (m === "POST") { const {j} = await body(req, 4000); if (!/^[a-z0-9]{20,48}$/.test(j.sid || "")) return json({error: "No chat."}, 400); if ((busy("chat " + j.sid, now(), 60) || busy(ip, now(), 300)) && j.key !== "danger" && !makeBot(D).hot(j.text || "")) return slow(); return json({out: await converse(cx, "chat", j.sid, String(j.text || ""), String(j.key || "").slice(0, 12))}); }
       const sid = url.searchParams.get("sid") || "", k = `c/chat/${hash(sid)}`, c = /^[a-z0-9]{20,48}$/.test(sid) && await store.get(k); if (!c || !c.out.length) return json({out: []});
       const out = c.out; c.out = []; await store.set(k, c); return json({out: out.map(({t, b, al}) => ({t, b, al}))});
     }

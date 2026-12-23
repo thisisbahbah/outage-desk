@@ -18,7 +18,7 @@ const MON=["January","February","March","April","May","June","July","August","Se
 const hm=t=>t==null?"":p2(D(t).getUTCHours())+":"+p2(D(t).getUTCMinutes());
 const ymd=t=>D(t).toISOString().slice(0,10),day0=s=>Date.parse(s+"T00:00:00Z")-TZ;
 const dShort=t=>D(t).getUTCDate()+" "+MON[D(t).getUTCMonth()].slice(0,3),dLong=t=>`${WD[D(t).getUTCDay()]} ${D(t).getUTCDate()} ${MON[D(t).getUTCMonth()]} ${D(t).getUTCFullYear()}`;
-const when=(t,now)=>t==null?"":ymd(t)===ymd(now)?hm(t):`${hm(t)} on ${dShort(t)}`;
+const when=(t,now)=>t==null?"":ymd(t)===ymd(now)?hm(t):`${hm(t)} on ${dShort(t)}${D(t).getUTCFullYear()===D(now).getUTCFullYear()?"":" "+D(t).getUTCFullYear()}`;
 const dhm=t=>t==null?"":`${dShort(t)}, ${hm(t)}`;
 /* a typed time such as 10:20 means the latest 10:20 that has already happened */
 const typed=(s,now,strict)=>{const x=/^\s*(\d{1,2})[:.]?(\d{2})\s*$/.exec(s||"");if(!x||+x[1]>23||+x[2]>59)return null;let t=day0(ymd(now))+(+x[1]*60+ +x[2])*MIN;if(t>now+MIN&&!strict)t-=DAY;return t};
@@ -28,7 +28,8 @@ const many=(n,one,more)=>n===1?one:(more||one+"s");
 const span=m=>{m=Math.round(m);return m<60?`${m} min`:m<1440?`${Math.floor(m/60)} h ${m%60?m%60+" min":""}`.trim():`${Math.floor(m/1440)} d ${Math.floor(m%1440/60)} h`};
 /* ---------- events that may come in; anything else is refused ---------- */
 /* phone and meter numbers that someone types into a note or a place are taken out before anything is kept */
-const hide=t=>String(t==null?"":t).replace(/\+?\d(?:[\s().-]?\d){6,}/g,"[number removed]");
+const DATE=/^(\d{1,2}[-. ]\d{1,2}[-. ]\d{2,4}|\d{4}[-. ]\d{1,2}[-. ]\d{1,2}|\d{1,2}[.]\d{2}\s?-\s?\d{1,2}[.]\d{2})$/;
+const hide=t=>String(t==null?"":t).replace(/\+?\d(?:[\s().-]?\d){6,}/g,m=>DATE.test(m)?m:"[number removed]");
 /* where to turn in real danger; a sample must never send anyone to a number that nobody answers */
 const sos=pg=>cfg.sos?cfg.sos[pg?1:0]:cfg.sample?(pg?"This na sample desk. If the danger dey real, call 112 or your own light company now.":"This is a sample desk. If the danger is real, call 112 or your own power company now."):(pg?`If person wound or wire don fall, call ${cfg.phone} now.`:`If anyone is hurt or a wire is down, call ${cfg.phone} now.`);
 const S=(v,n=60)=>String(v==null?"":v).replace(/[<>`\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g," ").replace(/\s+/g," ").trim().slice(0,n);
@@ -45,7 +46,7 @@ const SHAPE={
  next:e=>T(e.at)&&{o:S(e.o,40),at:T(e.at)},
  note:e=>({x:S(hide(e.x),300)}),
  wipe:()=>({})};
-function clean(e){if(!e||typeof e!=="object"||!SHAPE[e.k]||!/^[\w-]{4,48}$/.test(e.id||"")||!T(e.t))return null;const b=SHAPE[e.k](e);return b?{id:e.id,t:T(e.t),by:S(e.by,40)||"Not named",k:e.k,...b}:null}
+function clean(e){if(!e||typeof e!=="object"||!SHAPE[e.k]||!/^[\w-]{4,48}$/.test(e.id||"")||!T(e.t))return null;const b=SHAPE[e.k](e);return b?{id:e.id,t:T(e.t),by:S(hide(e.by),40)||"Not named",k:e.k,...b}:null}
 /* ---------- events in, records out ---------- */
 function fold(list){
  const s={out:[],rep:[],log:[],notes:[]},O={},R={},ids=new Set();
@@ -85,13 +86,15 @@ function why(s,o,k,at,now,d={}){
  if(k==="found"&&o.sent==null)return"Record the crew first.";
  if(k==="clear"&&o.found==null&&!(o.type==="planned"&&o.sent==null))return"Record what the crew found first.";
  if(k==="on"&&(o.sent!=null||o.type==="planned")&&o.clear==null)return"Not yet. The crew has not said the line is clear.";
- if(k==="on"){const u=dangers(s).find(r=>!r.f&&r.seen==null);if(u)return`Not yet. Danger report ${u.n} has no feeder, and nobody has checked it. Check it first, in the red box.`}
+ if(k==="on"){const u=dangers(s).find(r=>!r.f);if(u)return`Not yet. Danger report ${u.n} has no feeder. Choose its feeder, or make it safe and close it, in the red box.`}
  if(k==="on"){const r=newDanger(s,o);if(r)return r.seen==null?"Not yet. A danger report on this feeder has not been checked.":`Not yet. Danger report ${r.n} came in after the crew said clear. Make it safe and close it first.`}
  if(k==="on"&&o.sent==null&&crewFirst(s,o))return"Not yet. This was switched off for safety, or a danger report is open on this feeder. A crew must go first.";
  if(k==="told"&&o.on==null)return"Power is not back yet.";
  if(k==="sent"&&o.on!=null)return"Power is already back.";
  if(k==="found"&&(!d.cause||(!d.loc&&d.cause!=="C11")))return"Write the place and choose a cause.";
- return order(o,k,at,now)}
+ return order(o,k,at,now)||(k==="on"?clash(s,o.f,o.area,o.off,at,o.id,now):"")}
+/* the same feeder or place may not be recorded as off twice at once: its customers would be counted twice */
+function clash(s,f,area,from,to,self,now){const x=s.out.find(q=>q.id!==self&&q.f===f&&q.area===area&&from<(q.on==null?Infinity:q.on)&&(to==null?from>=q.off:to>q.off));return x?`${name(x)} is already recorded as off from ${when(x.off,now)}${x.on==null?", and is still off":` to ${when(x.on,now)}`}. Open that record.`:""}
 function order(o,k,at,now){if(at==null)return"Type the time as 10:20.";if(at>now+MIN)return"That time has not come yet.";
  const L=["off",...STEPS.map(x=>x[0])],i=L.indexOf(k);
  for(let j=i-1;j>=0;j--)if(o[L[j]]!=null){if(at<Math.floor(o[L[j]]/MIN)*MIN)return`That is before “${SN[L[j]]}” at ${when(o[L[j]],now)}.`;break}
@@ -107,9 +110,9 @@ const lookFirst=(s,f,now)=>{const n={};s.out.filter(o=>o.f===f&&o.loc&&o.found!=
 const some=(a,n=3)=>a.length<=n?a.join(", "):`${a.slice(0,n).join(", ")} and ${a.length-n} more places`;
 function told(s,r,now,pg){const L=(e,p)=>pg?p:e;if(!r)return L("No report has that number.","No report get that number.");
  if(r.kind==="nocredit")return L("Closed. The meter had no credit, so this was not a fault.","E don close. Credit no dey the meter, so no be fault.");
- if(r.kind==="request")return r.done!=null?L("Customer Service has finished with this request.","Customer Service don finish this request."):L("Your request is with Customer Service.","Your request dey with Customer Service.");
- if(r.kind==="danger")return r.done!=null?L("The control room has dealt with this report. Thank you.","Control room don settle this one. Thank you."):L("The control room has this report"+(r.place?" and the location: "+r.place+".":". Please send the location."),"Control room don see this report"+(r.place?" and the place: "+r.place+".":". Abeg send the place."));
- const o=evOf(s,r);if(!o)return r.done!=null?L("This report is closed.","This report don close."):L("Received. The control room is checking.","We don get am. Control room dey check am.");const n=pubName(o);
+ if(r.kind==="request")return r.done!=null?L("Customer Service has finished with this request.","Customer Service don finish this request."):(cfg.sample?L("Your request is saved on this sample desk.","Your request don save for this sample desk."):L("Your request is with Customer Service.","Your request dey with Customer Service."));
+ if(r.kind==="danger")return r.done!=null?L("The control room has dealt with this report. Thank you.","Control room don settle this one. Thank you."):(r.seen!=null?L("The control room checked this report at "+when(r.seen,now)+".","Control room don check this report at "+when(r.seen,now)+"."):cfg.sample?L("Saved on this sample desk. Nobody is watching it.","E don save for this sample desk. Nobody dey watch am."):L("The control room has this report.","Control room don get this report."))+(r.place?L(" Location: "," Place: ")+r.place+".":cfg.sample?"":L(" Please send the location."," Abeg send the place."))+" "+sos(pg);
+ const o=evOf(s,r);if(!o)return r.done!=null?L("This report is closed.","This report don close."):(cfg.sample?L("Saved on this sample desk. No outage is recorded there yet.","E don save for this sample desk. No outage dey record for there yet."):L("Received. The control room is checking.","We don get am. Control room dey check am."));const n=pubName(o);
  if(o.on!=null)return L(`Power came back on ${n} at ${when(o.on,now)}.`,`Light don come back for ${n} at ${when(o.on,now)}.`);
  if(o.found!=null)return L(`The fault on ${n} was found at ${when(o.found,now)}. The crew is repairing it.`,`Dem find the fault for ${n} at ${when(o.found,now)}. Dem dey repair am.`);
  if(o.sent!=null)return L(`${n} has been off since ${when(o.off,now)}. A crew left at ${when(o.sent,now)}.`,`${n} don off since ${when(o.off,now)}. Crew comot at ${when(o.sent,now)}.`);
@@ -123,6 +126,8 @@ const notices=(s,now,pg)=>s.out.filter(o=>isOff(o)||now-o.on<=H).sort((a,b)=>b.o
 /* ---------- finding a place in what someone typed ---------- */
 const words=t=>String(t).toLowerCase().replace(/['’.]/g,"").split(/[^a-z0-9]+/).filter(Boolean);
 const findPlace=t=>{const w=" "+words(t).join(" ")+" ";return PLACES.filter(([n])=>w.includes(" "+words(n).join(" ")+" ")).sort((a,b)=>b[0].length-a[0].length)[0]||null};
+/* “cedar” or “cedar feeder” names the feeder itself */
+const feederIn=t=>{const w=words(t).filter(x=>x!=="feeder").join(" "),f=F.find(x=>words(x.name).join(" ")===w);return f?f.code:""};
 const fits=t=>{const w=words(t),k=w.join(" ");if(!w.length)return[];const x=PLACES.filter(e=>words(e[0]).join(" ")===k);return x.length?x:PLACES.filter(e=>{const h=words(e[0]);return w.every(q=>h.some(y=>y===q||(q.length>2&&!/\d/.test(q)&&y.startsWith(q))))})};
 /* ---------- figures for a period ---------- */
 function figures(s,from,to,now){
@@ -131,8 +136,8 @@ function figures(s,from,to,now){
  const ens=sum(un,o=>kwh(o,now)),cm=sum(big,o=>o.cust*mins(o,now)),ci=sum(big,o=>o.cust);
  const group=(a,key,f)=>{const g={};a.forEach(o=>{const k=key(o);g[k]=(g[k]||0)+f(o)});return Object.entries(g).filter(x=>x[1]>0).sort((x,y)=>y[1]-x[1])};
  const rep=s.rep.filter(r=>r.t>=from&&r.t<to),dan=rep.filter(r=>r.kind==="danger"),faults=big.filter(o=>["feeder","local","safety"].includes(o.type));
- return{old,all,un,big,brief,plan,faults,rep,dan,ens,planEns:sum(plan,o=>kwh(o,now)),money:ens*cfg.rate,open:all.filter(isOff),longest:[...big].sort((a,b)=>mins(b,now)-mins(a,now))[0]||null,
+ return{old,all,un,big,brief,plan,faults,rep,dan,ens,planEns:sum(plan,o=>kwh(o,now)),money:ens*cfg.rate,open:all.filter(isOff),oldKwh:old.filter(o=>o.type!=="planned").reduce((t,o)=>t+o.kw*Math.max(0,Math.min(o.on==null?now:o.on,to,now)-from)/H,0),longest:[...big].sort((a,b)=>mins(b,now)-mins(a,now))[0]||null,
   saifi:ci/CUSTS,saidi:cm/CUSTS,caidi:ci?cm/ci:0,ci,cm,byF:group(un,o=>FN[o.f].name,o=>kwh(o,now)),byC:group(big,o=>CN[o.cause]||"Not recorded",()=>1),
   send:avg(faults,gap("off","sent")),find:avg(faults,gap("sent","found")),mend:avg(faults,gap("found","on")),rpt:repeats(s,from,to),
   missing:un.filter(o=>gaps(o).length),byCh:group(rep,r=>CH[r.ch],()=>1),byK:group(rep,r=>KIND[r.kind],()=>1),danSee:avg(dan,r=>r.seen!=null?(r.seen-r.t)/MIN:null)}}
-return{cfg,MIN,H,DAY,F,FN,PLACES,PF,CUSTS,CAUSES,CN,TYPES,TN,RELAYS,STEPS,SN,CH,KIND,REQS,hm,ymd,day0,dShort,dLong,when,dhm,typed,nf,word,many,span,MON,WD,D,clean,fold,isOff,isOpen,mins,kwh,name,pubName,nextStep,evOf,dangers,newDanger,crewFirst,why,order,gaps,groups,repeats,lookFirst,told,notice,notices,nextUp,words,findPlace,fits,figures,sos,hide,S}});
+return{cfg,MIN,H,DAY,F,FN,PLACES,PF,CUSTS,CAUSES,CN,TYPES,TN,RELAYS,STEPS,SN,CH,KIND,REQS,hm,ymd,day0,dShort,dLong,when,dhm,typed,nf,word,many,span,MON,WD,D,clean,fold,isOff,isOpen,mins,kwh,name,pubName,nextStep,evOf,dangers,newDanger,crewFirst,why,order,clash,gaps,groups,repeats,lookFirst,told,notice,notices,nextUp,words,findPlace,feederIn,fits,figures,sos,hide,S}});

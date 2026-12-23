@@ -4,7 +4,7 @@ const typing=()=>{const a=document.activeElement;return!!(a&&a.closest&&a.closes
 function toast(t){const o=$(".toast");if(o)o.remove();const e=document.createElement("div");e.className="toast";e.setAttribute("role","status");e.textContent=t;document.body.appendChild(e);setTimeout(()=>e.remove(),4200)}
 function jump(r){if(location.hash!=="#"+r)history.pushState(null,"","#"+r);go()}
 function go(){route=(location.hash.slice(1)||"home");try{route=decodeURIComponent(route)}catch(e){}const j=/^join-([a-z0-9]{16})$/.exec(route);if(j&&CFG.relay!==false){route="home";history.replaceState(null,"","#home");link.start(j[1]);toast("Linking this phone…")}
- if(route.split("-")[0]!=="desk")ui.fx=null;ui.err="";render();if(route!==lastRoute){scrollTo(0,0);lastRoute=route}if(route==="check"){ui.look=null;lookAll()}}
+ if(route!==lastRoute){ui.fx=ui.xerr=null;ui["x-w"]="";ui["s-l"]=ui["s-c"]=""}ui.err="";render();if(route!==lastRoute){scrollTo(0,0);lastRoute=route}if(route==="check"){ui.look=null;lookAll()}}
 function page(){const i=route.indexOf("-"),r=i<0?route:route.slice(0,i),x=i<0?"":route.slice(i+1);return({home,report,check,chat:chatPage,desk:()=>desk(x),reports:()=>reports(x),setup}[r]||home)()}
 /* draws the page again, and keeps what someone is typing and where they are */
 /* a page drawn again under someone's finger would lose the press, so drawing waits until the finger is up */
@@ -42,9 +42,9 @@ const FORM={
  q(){const t=(ui["in-q"]||"").trim();if(!t)return;const f=D.fits(t).map(x=>x[0]);ui.qs=f.length>1?f:null;ui.q=f.length===1?f[0]:t;if(f.length===1)ui["in-q"]=f[0];render()},report:sendReport,
  async chk(){const m=(ui["in-chk"]||"").replace(/\D/g,"");if(m.length!==6){ui.found=L("The number has six digits.","The number get six digits.");return render()}try{const x=await cust().look(+m,pg());ui.found=x?`${no6(m)}: ${x.t}`:L("We cannot find that number. Check it and try again.","We no see that number. Check am, try again.")}catch(e){ui.found=L("No network. Try again soon.","No network. Try again soon.")}render()},
  chat(){const t=(ui["in-chat"]||"").trim();if(!t||ui.wait)return;ui["in-chat"]="";const i=$("#in-chat");if(i)i.value="";talk(t)},
- who(){const v=D.S(ui["in-who"]||"",40);if(v.length<2){ui.err="Write a desk or a role.";return render()}me.name=v;ui.err="";saveMe();toast("Saved.");render()},
+ who(){const v=D.S(D.hide(ui["in-who"]||""),40);if(v.length<2){ui.err="Write a desk or a role.";return render()}me.name=v;ui.err="";saveMe();toast("Saved.");render()},
  note(){const v=D.S(ui["in-note2"]||"",250);if(!v)return;ui["in-note2"]="";const i=$("#in-note2");if(i)i.value="";add("note",{x:v});toast("Note saved for the next shift.")},
- new:saveNew,dfdr(n){const v=$("#df-"+n).value;if(!v)return toast("Choose a feeder.");add("add",{n:+n,f:v});toast("Saved. Power back on that feeder now waits for this report.")},step,fix,call:saveCall,next(){const t=$("#in-nx").value,at=D.typed(t,now()+D.DAY);if(at==null||at<now()||at>now()+D.DAY)return toast("Choose a time later than now.");add("next",{o:curO().id,at});toast("Customers now see that time.")},
+ new:saveNew,late(){const f=$("#late-f").value;if(!f)return toast("Choose the feeder first.");startNew(f,"","feeder")},dfdr(n){const v=$("#df-"+n).value;if(!v)return toast("Choose a feeder.");add("add",{n:+n,f:v});toast("Saved. Power back on that feeder now waits for this report.")},step,fix,call:saveCall,next(){const t=$("#in-nx").value,at=D.typed(t,now()+D.DAY);if(at==null||at<now()||at>now()+D.DAY)return toast("Choose a time later than now.");add("next",{o:curO().id,at});toast("Customers now see that time.")},
  tg(){tg.start($("#in-tg").value)},async srv(){ui.serr="Opening…";render();ui.serr=await link.server($("#in-srv").value.trim());if(!ui.serr)ui["in-srv"]="";render()}};
 document.addEventListener("click",e=>{const el=e.target.closest("[data-a]");if(!el||el.disabled)return;const[a,...p]=el.dataset.a.split(":");if(ACT[a]){e.preventDefault();ACT[a](...p)}});
 document.addEventListener("submit",e=>{const[f,x]=(e.target.dataset.f||"").split(":");if(!f)return;e.preventDefault();if(FORM[f])FORM[f](x)});
