@@ -32,6 +32,18 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with: {name: test-output, path: test-output}
+  internet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.13"}
+      - run: pip install -r tests/requirements.txt && playwright install --with-deps chromium
+      - name: The relay and Telegram, with the real companies
+        run: |
+          python -m http.server 8099 --directory docs &
+          sleep 2
+          python tests/public_test.py http://127.0.0.1:8099
   publish:
     needs: test
     runs-on: ubuntu-latest
