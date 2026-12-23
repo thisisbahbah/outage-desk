@@ -20,7 +20,7 @@ const curKey=()=>{const o=route.startsWith("desk-o_")&&curO();return o?o.id+D.ne
 /* a danger report makes a sound at the control room */
 let ac=null;document.addEventListener("pointerdown",()=>{if(!ac)try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}else if(ac.state==="suspended")ac.resume()},{passive:true});
 function ring(){if(!ac)return;[0,.28,.56].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=t===.28?660:880;g.gain.setValueAtTime(.0001,ac.currentTime+t);g.gain.exponentialRampToValueAtTime(.25,ac.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+t+.24);o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.26)})}
-onChange=list=>{const d=list.find(e=>e.k==="rep"&&e.kind==="danger"&&now()-e.t<3e5);if(d&&/^(desk|reports|setup)/.test(route)){ring();toast(`DANGER report: ${d.place||"place not given yet"}`)}
+onChange=list=>{const d=list.find(e=>e.k==="rep"&&e.kind==="danger"&&now()-e.t<3e5);const m=!d&&list.find(e=>e.k==="add"&&e.by==="Customer"&&S.byR[e.n]&&S.byR[e.n].kind==="danger"&&now()-e.t<3e5);if((d||m)&&/^(desk|reports|setup)/.test(route)){ring();toast(d?`DANGER report: ${d.place||"place not given yet"}`:`Danger report ${m.n} has new details: check it`)}
  if(list.some(e=>e.k==="step"&&e.s==="told"))afterTold();if(cust()===local)news=D.notices(S,now(),pg());if(!(route==="chat"&&typing())||list.length)render()};
 /* a customer who says power is back closes the report; “told” also closes those tied to the outage */
 const ACT={
@@ -28,7 +28,7 @@ const ACT={
  q(p){ui.q=p;ui["in-q"]=p;ui.qs=null;render()},rq(p){ui.r={kind:"nopower",place:p};ui["in-place"]=p;ui.done=null;jump("report")},rdanger(){ui.r={kind:"danger"};ui.done=null;ui["in-place"]=null;jump("report")},
  async mine(p){try{const j=await cust().report({kind:"nopower",place:p,f:D.PF[p]||"",neigh:"Not sure",note:""});remember(j.n);ui.done={n:j.n,kind:"nopower"};jump("report")}catch(e){toast("It was not sent. Check your network.")}},
  set(k,v){(ui.r=ui.r||{})[k]=v;ui.err="";render()},place(p){ui.r.place=p;ui["in-place"]=p;ui.which=null;ui.err="";const i=$("#in-place");if(i)i.value=p;render()},again(){ui.done=null;ui.r=null;render()},ck(k,t){talk(t,k)},cnew(){me.chat=null;ui.cb=0;saveMe();render()},
- seen(n){add("seen",{n:+n});toast("Marked as checked.")},close(n){add("done",{n:+n,how:"Closed by the control room"});toast("Closed.")},safe(f){startNew(f,"","safety")},new(f,...a){startNew(f,a.join(":"))},
+ seen(n){add("seen",{n:+n,c:S.byR[n].more||0});toast("Marked as checked.")},close(n){add("done",{n:+n,c:S.byR[n].more||0,how:"Closed by the control room"});toast("Closed.")},safe(f){startNew(f,"","safety")},new(f,...a){startNew(f,a.join(":"))},
  newsys(){ui.err="";ui.n={sys:1,l:[],t:now()};jump("desk-new")},tog(f){const l=ui.n.l;ui.n.l=l.includes(f)?l.filter(x=>x!==f):l.concat(f);render()},quick,fix(k){ui.fx=k;ui.xerr="";render();const c=$('[data-f="fix"]');if(c)c.scrollIntoView({block:"center"})},fixno(){ui.fx=null;render()},
  miss(){ui.miss=!ui.miss;render()},more(){ui.more=(ui.more||40)+40;render()},cset(k,v){ui.c[k]=v;ui.cno=0;ui.err="";render()},
  rp(i){RP.id=i;RP.v="";history.replaceState(null,"","#reports-"+i);route="reports-"+i;lastRoute=route;render()},pdf:()=>get("pdf"),xls:()=>get("xls"),csv:()=>get("csv"),share,print:()=>window.print(),

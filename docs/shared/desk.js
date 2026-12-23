@@ -38,7 +38,7 @@ const T=v=>num(v,1e12,5e12);
 const SHAPE={
  rep:e=>e.n>=100000&&e.n<=999999&&KIND[e.kind]&&{n:+e.n,ch:pick(e.ch,Object.keys(CH),"web"),kind:e.kind,place:S(hide(e.place),80),f:FN[e.f]?e.f:"",neigh:pick(e.neigh,["Yes","No","Not sure"]),note:S(hide(e.note),160),of:num(e.of||0,0,999999)||0},
  add:e=>({n:+e.n||0,place:S(hide(e.place),80),f:FN[e.f]?e.f:"",note:S(hide(e.note),160)}),
- seen:e=>({n:+e.n||0}),done:e=>({n:+e.n||0,how:S(hide(e.how),80)}),
+ seen:e=>({n:+e.n||0,c:e.c==null?null:num(e.c,0,999)}),done:e=>({n:+e.n||0,how:S(hide(e.how),80),c:e.c==null?null:num(e.c,0,999)}),
  off:e=>FN[e.f]&&T(e.at)&&{o:S(e.o,40),f:e.f,area:S(e.area,80),type:pick(e.type,TYPES.map(x=>x[0]),"feeder"),relay:pick(e.relay,RELAYS,RELAYS[4]),at:T(e.at),kw:num(e.kw,0,1e6)||0,cust:num(e.cust,0,CUSTS)||0,note:S(hide(e.note),160)},
  step:e=>SN[e.s]&&e.s!=="off"&&T(e.at)&&{o:S(e.o,40),s:e.s,at:T(e.at),loc:S(hide(e.loc),60),cause:CN[e.cause]?e.cause:""},
  fix:e=>["off","sent","found","clear","on","told","loc","cause","relay","kw","cust"].includes(e.f2)&&{o:S(e.o,40),f2:e.f2,v:SN[e.f2]?T(e.v):e.f2==="kw"||e.f2==="cust"?num(e.v,0,e.f2==="cust"?CUSTS:1e6)||0:S(hide(e.v),60),why:S(hide(e.why),120)},
@@ -61,9 +61,9 @@ function fold(list){
  now.forEach(e=>{
   const o=e.o&&O[e.o],L=(x,y)=>{const l={t:e.t,by:e.by,x,y:y||"",o:o?o.id:""};s.log.push(l);if(o)o.log.push(l)};
   if(e.k==="add"){const r=R[e.n];if(r){if(e.f&&!e.place){r.f=e.f;L(`Danger report ${e.n} is on ${FN[e.f].name} feeder`)}if(e.place){r.place=e.place;r.f=e.f||PF[e.place]||r.f}if(e.note&&!r.note.includes(e.note))r.note=(r.note?r.note.replace(/[.\s]+$/,"")+". ":"")+e.note;
-   if(r.kind==="danger"&&r.done==null&&r.seen!=null&&e.by==="Customer"&&(e.place||e.note)){r.seen=null;L(`Danger report ${e.n} has new details, so check it again`)}}return}
-  if(e.k==="seen"){const r=R[e.n];if(r&&r.seen==null){r.seen=e.t;r.seen1=r.seen1??e.t;L(`Danger report ${e.n} checked`)}return}
-  if(e.k==="done"){const r=R[e.n];if(r&&r.done==null){r.done=e.t;r.how=e.how}return}
+   if(r.kind==="danger"&&e.by==="Customer"&&(e.place||e.note)){r.more=(r.more||0)+1;r.last=e.t;const od=r.done!=null&&(r.dc==null||r.dc<r.more),os=r.seen!=null&&(r.sc==null||r.sc<r.more);if(od){r.done=null;r.how=""}if(os)r.seen=null;if(od||os){L(`Danger report ${e.n} has new details, so check it again`)}}}return}
+  if(e.k==="seen"){const r=R[e.n];if(r&&(r.seen==null||(e.c!=null&&e.c>(r.sc??-1)))){r.seen=e.t;r.sc=e.c;r.seen1=r.seen1??e.t;L(`Danger report ${e.n} checked`)}return}
+  if(e.k==="done"){const r=R[e.n];if(r&&(r.done==null||(e.c!=null&&e.c>(r.dc??-1)))){r.done=e.t;r.how=e.how;r.dc=e.c}return}
   if(e.k==="note"){s.notes.push({t:e.t,by:e.by,x:e.x});return L("Note: "+e.x)}
   if(!o)return;
   if(e.k==="step"){if(o[e.s]!=null)return;o[e.s]=e.at;if(e.s==="on")o.onRec=e.t;if(e.s==="found"){o.loc=e.loc;o.cause=e.cause||o.cause}if(e.s==="on"&&!o.cause&&o.sent==null&&e.at-o.off<cfg.shortMin*MIN)o.cause="C10";return L(`${SN[e.s]} at ${hm(e.at)}`)}
@@ -72,7 +72,7 @@ function fold(list){
   if(e.k==="gone"){o.gone=e.why||"Recorded by mistake";return L("Record cancelled",e.why)}});
  s.out=s.out.filter(x=>!x.gone);s.log.sort((a,b)=>a.t-b.t);
  /* once customers have been told, the no-power reports that belong to that outage are closed */
- s.rep.forEach(r=>{if(r.done==null){const o=evOf(s,r);if(o&&o.told!=null){r.done=Math.max(o.told,r.t);r.auto=1;r.how="Power is back and customers were told"}}});s.byO=O;s.byR=R;return s}
+ s.rep.forEach(r=>{if(r.kind==="danger"&&r.more){if(r.dc!=null&&r.dc<r.more){r.done=null;r.how=""}if(r.sc!=null&&r.sc<r.more)r.seen=null}if(r.done==null){const o=evOf(s,r);if(o&&o.told!=null){r.done=Math.max(o.told,r.t);r.auto=1;r.how="Power is back and customers were told"}}});s.byO=O;s.byR=R;return s}
 /* ---------- questions about the record ---------- */
 const isOff=o=>o.on==null,isOpen=o=>o.told==null,mins=(o,now)=>Math.max(0,((o.on==null?now:o.on)-o.off)/MIN),kwh=(o,now)=>o.kw*mins(o,now)/60;
 const name=o=>o.area?`${o.area} (${FN[o.f].name})`:FN[o.f].name+" feeder",pubName=o=>o.area&&!PF[o.area]?`Part of ${FN[o.f].name} feeder`:name(o);
@@ -80,7 +80,7 @@ const nextStep=o=>{if(o.on!=null)return o.told==null?"told":"";if(o.type==="supp
 const evOf=(s,r)=>!r||!r.f||!["nopower","still"].includes(r.kind)?null:s.out.filter(o=>o.f===r.f&&(!o.area||o.area===r.place)&&r.t>=o.off-20*MIN&&(o.on==null||r.t<=o.on||(r.t<=(o.onRec||0)&&r.t-o.on<15*MIN))&&(r.kind!=="still"||o.area)).sort((a,b)=>b.off-a.off)[0]||null;
 const dangers=s=>s.rep.filter(r=>r.kind==="danger"&&r.done==null);
 const crewFirst=(s,o)=>o.type==="safety"||dangers(s).some(r=>r.f===o.f);
-const newDanger=(s,o)=>dangers(s).find(r=>r.f===o.f&&(r.seen==null||(o.clear!=null&&r.t>o.clear)));
+const newDanger=(s,o)=>dangers(s).find(r=>r.f===o.f&&(r.seen==null||(o.clear!=null&&(r.last||r.t)>o.clear)));
 /* why a step may not be recorded yet; "" when it may */
 function why(s,o,k,at,now,d={}){
  if(o[k]!=null)return"That is already recorded.";
