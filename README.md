@@ -76,7 +76,7 @@ Staff who send the bot `/staff` and the desk key get danger reports on their pho
 | Call | What it does |
 |---|---|
 | `POST /intake/chat` `{"ref","text"}` | One step of the whole conversation. Returns the messages and buttons to show. `ref` is their own reference for the customer |
-| `POST /intake/report` `{"ref","place","credit","neighbours","danger"}` | A finished report. Returns its number |
+| `POST /intake/report` `{"ref","place","credit","neighbours","danger"}` | A finished report. Returns its number. Add `note` for a few words; danger words in it make it a danger report. Send `number` with a `note` to add to an earlier report |
 | `GET /intake/report/123456` | Where that report is now |
 | `GET /intake/outbox`, `POST /intake/outbox/sent` `{"ids"}` | “Power is back” messages to pass on, and a tick for those sent |
 

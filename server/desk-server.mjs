@@ -47,7 +47,7 @@ function customer(store, now, ch) {
       if (f.kind === "danger") await store.alert?.(n, f.place || "", f.note || "");
       return {n};
     },
-    async amend(n, f) { await put(store, event("add", {n, ...f}, "Customer", now())); await store.alert?.(n, f.place || "", f.note || ""); },
+    async amend(n, f) { await put(store, event("add", {n, ...f}, "Customer", now())); if (((await st()).byR[n] || {}).kind === "danger") await store.alert?.(n, f.place || "", f.note || ""); },
     async close(n, how) { await put(store, event("done", {n, how}, "Customer", now())); },
     async look(n, pg) { const s = await st(), r = s.byR[n]; return r ? {t: D.told(s, r, now(), pg), off: r.done == null} : null; },
     async news(place, pg) { return D.notices(await st(), now(), pg).filter(x => !place || (x.f === D.PF[place] && !x.part && (!x.area || x.area === place))); }
@@ -165,8 +165,10 @@ export async function handle(req, ctx) {
       const one = /^\/intake\/report\/(\d{6})$/.exec(p); if (one && m === "GET") { const x = await customer(store, now, "partner").look(+one[1]); return x ? json({number: +one[1], status: x.t, open: x.off}) : json({error: "No report has that number."}, 404); }
       if (p === "/intake/chat" && m === "POST") { const {j} = await body(req, 4000); if (!/^[\w-]{4,64}$/.test(j.ref || "")) return json({error: "Send your own reference for this customer as ref."}, 400); return json({ref: j.ref, messages: (await converse(cx, "partner", j.ref, String(j.text || ""), String(j.key || "").slice(0, 12))).map(x => ({text: x.t, buttons: x.b || [], urgent: x.al}))}); }
       if (p === "/intake/report" && m === "POST") { const {j} = await body(req, 4000), c = customer(store, now, "partner");
-        if (j.number) { await c.amend(+j.number, {place: D.S(j.place, 80), note: D.S(j.note, 160)}); return json({number: +j.number}); }
-        const kind = j.danger === "Y" ? "danger" : j.credit === "N" ? "nocredit" : "nopower", r = await c.report({kind, place: D.S(j.place, 80), neigh: {Y: "Yes", N: "No"}[j.neighbours] || "Not sure", note: D.S(j.note, 160)}), x = await c.look(r.n);
+        const hot = j.danger === "Y" || makeBot(D).hot(j.note || ""), was = j.number ? (await load(store)).state.byR[+j.number] : null; if (j.number && !was) return json({error: "No report has that number."}, 404);
+        /* a note goes on the same report. If it tells of danger and that report did not, it becomes a danger report of its own, so staff hear of it. */
+        if (j.number && (!hot || was.kind === "danger")) { await c.amend(+j.number, {place: D.S(j.place, 80), note: D.S(j.note, 160)}); return json({number: +j.number}); }
+        const kind = hot ? "danger" : j.credit === "N" ? "nocredit" : "nopower", r = await c.report({kind, place: D.S(j.place || (was && was.place) || "", 80), of: +j.number || 0, neigh: {Y: "Yes", N: "No"}[j.neighbours] || "Not sure", note: D.S(j.note, 160)}), x = await c.look(r.n);
         if (/^[\w-]{4,64}$/.test(j.ref || "") && kind !== "nocredit") { const s = makeBot(D)({}).fresh("partner"); s.last = r.n; await store.set(`c/partner/${hash(j.ref)}`, {s, to: j.ref, out: [], at: now()}); }
         return json({number: r.n, status: x.t}); }
       if (p === "/intake/outbox" && m === "GET") { const l = []; for (const k of await store.list("c/partner/")) { const c = await store.get(k); if (c) for (const o of c.out) l.push({id: o.id, ref: c.to, number: o.n, text: o.t, buttons: o.b}); } return json(l); }

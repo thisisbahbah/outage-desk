@@ -75,3 +75,12 @@ test("nine people on one address, nine alerts: the website form, a payment compa
   let r = await run(d => same9(d, "/api/report", () => ({kind: "danger", place: "Olive Way"}), {"X-NF-Client-Connection-IP": "41.0.0.1"})); assert.equal(r[1], r[0]);
   r = await run(d => same9(d, "/intake/report", i => ({ref: "cust-" + i, danger: "Y", place: "Palm Row"}), {"X-Partner-Key": "partner-key", "X-NF-Client-Connection-IP": "41.0.0.2"})); assert.equal(r[1], r[0]);
   r = await run(async d => { for (let i = 0; i < 6; i++) { await d.call("/hook/telegram", {h: {"X-Telegram-Bot-Api-Secret-Token": "tg-secret"}, b: {update_id: 20 + i, message: {chat: {id: 55, type: "private"}, text: "wire down at Cedar Court"}}}); d.go(10); } return 6; }); assert.equal(r[1], r[0]); });
+test("a note from a payment company: a plain one is quiet, one that tells of danger reaches staff", async () => {
+  const d = desk(); d.go(86400 * 9); await d.call("/hook/telegram", {h: {"X-Telegram-Bot-Api-Secret-Token": "tg-secret"}, b: {update_id: 1, message: {chat: {id: 1, type: "private"}, text: "/staff test-desk-key"}}}); d.sent.length = 0;
+  const h = {"X-Partner-Key": "partner-key", "X-NF-Client-Connection-IP": "41.0.0.3"}, post = async b => (await d.call("/intake/report", {h, b})), alerts = () => d.sent.filter(x => x.b && x.b.chat_id === 1).length;
+  const n = (await post({ref: "quiet-1", danger: "N", place: "Palm Row"})).j.number; assert.ok(n);
+  assert.equal((await post({number: n, note: "Still off"})).j.number, n); assert.equal(alerts(), 0);
+  const w = (await post({number: n, note: "A wire is on the road"})).j; assert.notEqual(w.number, n); assert.equal(alerts(), 1); assert.match(d.sent.at(-1).b.text, /Palm Row/);
+  assert.equal((await post({number: w.number, note: "Near the gate"})).j.number, w.number); assert.equal(alerts(), 2);
+  await post({ref: "quiet-2", danger: "N", place: "Olive Way", note: "The pole has fallen"}); assert.equal(alerts(), 3);
+  assert.equal((await post({number: 999999, note: "x"})).s, 404); });
