@@ -153,6 +153,7 @@ export async function handle(req, ctx) {
       if (u.cb) await ctx.fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/answerCallbackQuery`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({callback_query_id: u.cb})}).catch(() => {});
       /* a member of staff sends “/staff” and the desk key once, to get danger alerts on this phone */
       const w = /^\/staff\s+(\S+)$/.exec(u.text); if (w) { const ok = same(w[1], env.DESK_KEY); if (ok) await store.set(`staff/${hash(u.chat)}`, {to: u.chat}); await sendOut(cx, "telegram", u.chat, {t: ok ? "Danger reports will now come to this phone. Delete the message with the key." : "That key is not right."}); return json({ok: 1}); }
+      if (u.ed && !makeBot(D).hot(u.text)) { await sendOut(cx, "telegram", u.chat, Channels.CHANGED); return json({ok: 1}); }
       for (const x of await once(cx, `seen/tg-${u.id}`, "telegram", u)) await sendOut(cx, "telegram", u.chat, x);
       return json({ok: 1});
     }

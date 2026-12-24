@@ -88,7 +88,7 @@ async def main():
             except Exception: pass
         await a.route('https://api.telegram.org/**',tgm); await A.evaluate("jump('setup')"); await A.fill('#in-tg','123456789:'+'A'*35); await A.click('text=Start the bot'); T('bot runs',await wait(A,"tg.on&&tg.name==='sample_power_bot'"))
         async def u(i,**k):
-            queue.append({'update_id':i,'message':{'chat':{'id':9,'type':'private'},'text':k['t']}} if 't' in k else {'update_id':i,'callback_query':{'id':str(i),'data':k['k'],'message':{'chat':{'id':9,'type':'private'}}}}); c0=len([s for s in sent if s[0]=='sendMessage'])
+            queue.append({'update_id':i,'edited_message':{'chat':{'id':9,'type':'private'},'text':k['e']}} if 'e' in k else {'update_id':i,'message':{'chat':{'id':9,'type':'private'},'text':k['t']}} if 't' in k else {'update_id':i,'callback_query':{'id':str(i),'data':k['k'],'message':{'chat':{'id':9,'type':'private'}}}}); c0=len([s for s in sent if s[0]=='sendMessage'])
             for _ in range(80):
                 await asyncio.sleep(.05); l=[s for s in sent if s[0]=='sendMessage']
                 if len(l)>c0: return l[-1][1]['text']
@@ -96,6 +96,7 @@ async def main():
         T('asks where','Which estate' in await u(1,t='no light')); r=await u(2,t='Cedar Court'); T('knows the outage','We already know' in r,r); num=re.search(r'\d{6}',r).group()
         T('telegram report reaches the phone too',await wait(B,f'!!S.byR[{num}]')); T('token is not shared',not await B.evaluate("JSON.stringify(EV).includes('AAAA')||!!(me.tg&&me.tg.token)"))
         c0=len(sent); await A.evaluate("add('step',{o:'open-0002',s:'on',at:now()});add('step',{o:'open-0002',s:'told',at:now()})"); await A.wait_for_timeout(700); l=[s[1]['text'] for s in sent[c0:] if s[0]=='sendMessage']; T('told once that power is back',len(l)==1 and 'Is your own power back' in l[0],l)
+        T('a changed message is asked for again','cannot read a changed message' in await u(30,e='no light o')); r=await u(31,e='wire don fall'); T('unless it tells of danger','Where is it' in r and await A.evaluate("S.rep.some(r=>r.kind==='danger'&&r.note==='wire don fall')"),r)
         await A.click('text=Stop the bot') if await A.is_visible('text=Stop the bot') else None
         # ---- the server
         import tempfile; env={**os.environ,'DESK_KEY':'test-desk-key','DATA':tempfile.mkdtemp(),'PORT':'8791'}; sp=subprocess.Popen(['node','serve.mjs'],cwd=OUT,env=env,stdout=subprocess.DEVNULL); import atexit; atexit.register(sp.kill)

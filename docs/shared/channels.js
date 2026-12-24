@@ -10,6 +10,8 @@ const whatsapp=(to,m)=>{const base={messaging_product:"whatsapp",recipient_type:
  return{...base,type:"interactive",interactive:{type:"list",body:{text:cut(m.t,1024)},action:{button:"Choose",sections:[{title:"Choose one",rows:m.b.slice(0,10).map(([id,l])=>({id,title:cut(l,24)}))}]}}}};
 /* a map pin becomes a place, to about ten metres */
 const pin=l=>l&&isFinite(l.latitude)&&isFinite(l.longitude)?`Map pin ${(+l.latitude).toFixed(4)}, ${(+l.longitude).toFixed(4)}`:"";
-const readTelegram=u=>{const c=u.callback_query,m=u.message;if(c&&c.message)return{id:u.update_id,chat:c.message.chat.id,priv:c.message.chat.type==="private",key:String(c.data||"").slice(0,12),text:"",cb:c.id};if(m&&m.chat)return{id:u.update_id,chat:m.chat.id,priv:m.chat.type==="private",key:"",text:String(m.text||m.caption||pin(m.location)||"")};return null};
+/* a changed message counts as new if it now tells of danger; for any other, the bot asks for it again */
+const CHANGED={t:"I cannot read a changed message. Please send it again."};
+const readTelegram=u=>{const c=u.callback_query,e=u.message?null:u.edited_message,m=u.message||e;if(e&&!e.text&&!e.caption)return null;if(c&&c.message)return{id:u.update_id,chat:c.message.chat.id,priv:c.message.chat.type==="private",key:String(c.data||"").slice(0,12),text:"",cb:c.id};if(m&&m.chat)return{id:u.update_id,chat:m.chat.id,priv:m.chat.type==="private",ed:!!e,key:"",text:String(m.text||m.caption||pin(m.location)||"")};return null};
 const readWhatsapp=p=>{const l=[];for(const e of p.entry||[])for(const c of e.changes||[])for(const m of(c.value||{}).messages||[]){const i=m.interactive||{},r=i.button_reply||i.list_reply;l.push({id:m.id,chat:m.from,key:r?String(r.id).slice(0,12):"",text:m.type==="text"?m.text.body:String((m[m.type]||{}).caption||pin(m.location)||"")})}return l};
-return{telegram,whatsapp,readTelegram,readWhatsapp}});
+return{CHANGED,telegram,whatsapp,readTelegram,readWhatsapp}});

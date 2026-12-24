@@ -10,8 +10,9 @@ num=lambda t:re.findall(r'\d[\d,]*(?:\.\d+)?',t)
 for i in['day','week','month','one','cust','shift']:
     screen=open(F+i+'.txt',encoding='utf-8').read()
     with pdfplumber.open(F+i+'.pdf') as p: text='\n'.join(q.extract_text() or '' for q in p.pages); pages=len(p.pages); fonts={c['fontname'] for q in p.pages for c in q.chars}; black={str(c.get('non_stroking_color')) for q in p.pages for c in q.chars}
-    left=num(text); miss=[]
-    for n in num(screen):
+    clock=lambda t:re.sub(r'((?:Written|hours to) \d{1,2} [A-Z][a-z]{2}(?: \d{4})?),? \d\d:\d\d',r'\1',t)   # the minute can turn while the PDF is made
+    left=num(clock(text)); miss=[]
+    for n in num(clock(screen)):
         if n in left: left.remove(n)
         else: miss.append(n)
     T(i+': every number on the screen is in the PDF',not miss,miss[:12]); T(i+': headings match',all(h.strip().split('\n')[0][:20] in text for h in screen.split('\n') if h.startswith(('What to do','What happened','Where the'))))

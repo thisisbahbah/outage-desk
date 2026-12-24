@@ -61,7 +61,7 @@ Open http://localhost:8787. Phones on the same Wi-Fi use the laptop's address in
 
 A live deploy uses 15 of the free plan's 300 monthly credits, and when the credits run out every site in that Netlify team stops. So after the first deploy, Netlify deploys only when a commit message contains `[server]`. If the team already runs a site that matters, use a separate free team for this one.
 
-**Telegram on Netlify.** Set `TELEGRAM_TOKEN` and `TELEGRAM_SECRET`, deploy, then open this once, with your own values:
+**Telegram on Netlify.** The bot answers in private chats only, not in groups. Set `TELEGRAM_TOKEN` and `TELEGRAM_SECRET`, deploy, then open this once, with your own values:
 
 ```
 https://api.telegram.org/bot<TELEGRAM_TOKEN>/setWebhook?url=https://<your-site>/hook/telegram&secret_token=<TELEGRAM_SECRET>

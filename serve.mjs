@@ -38,7 +38,7 @@ export async function poll(c = {}) {
   console.log("The Telegram bot is running. Press Ctrl and C to stop.");
   for (;;) {
     try {
-      const j = await x.fetch(tg + "getUpdates", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({offset, timeout: 25, allowed_updates: ["message", "callback_query"]})}).then(r => r.json());
+      const j = await x.fetch(tg + "getUpdates", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({offset, timeout: 25, allowed_updates: ["message", "edited_message", "callback_query"]})}).then(r => r.json());
       if (!j.ok) { console.log("Telegram said:", j.description); if (x.once) return; await new Promise(r => setTimeout(r, 8000)); continue; }
       for (const u of j.result) { offset = u.update_id + 1; await handle(new Request("http://localhost/hook/telegram", {method: "POST", headers: {"X-Telegram-Bot-Api-Secret-Token": x.env.TELEGRAM_SECRET}, body: JSON.stringify(u)}), x); }
       if (x.once) return;
