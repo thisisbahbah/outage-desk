@@ -64,7 +64,7 @@ A live deploy uses 15 of the free plan's 300 monthly credits, and when the credi
 **Telegram on Netlify.** The bot answers in private chats only, not in groups. Set `TELEGRAM_TOKEN` and `TELEGRAM_SECRET`, deploy, then open this once, with your own values:
 
 ```
-https://api.telegram.org/bot<TELEGRAM_TOKEN>/setWebhook?url=https://<your-site>/hook/telegram&secret_token=<TELEGRAM_SECRET>
+https://api.telegram.org/bot<TELEGRAM_TOKEN>/setWebhook?url=https://<your-site>/hook/telegram&secret_token=<TELEGRAM_SECRET>&allowed_updates=%5B%22message%22,%22edited_message%22,%22callback_query%22%5D
 ```
 
 Staff who send the bot `/staff` and the desk key get danger reports on their phone as they arrive, and yesterday's report as a PDF at 07:00. If more than thirty alerts come in ten minutes, the phone gets one line a minute that says to open the desk.
