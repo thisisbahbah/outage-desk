@@ -59,7 +59,7 @@ function customer(store, now, ch) {
 const MONTH = 30 * D.DAY;
 async function converse(ctx, ch, to, text, key) {
   const k = `c/${ch}/${hash(to)}`, c = (await ctx.store.get(k)) || {s: makeBot(D)({}).fresh(ch), to: String(to), out: []};
-  if (c.at && ctx.now() - c.at > 30 * D.MIN && c.s.st !== "back") c.s.st = "menu";
+  if (c.at && ctx.now() - c.at > (c.s.st === "danger" ? 720 : 30) * D.MIN && c.s.st !== "back") c.s.st = "menu";
   const out = await makeBot(D)(customer(ctx.store, ctx.now, ch)).say(c.s, text, key);
   c.at = ctx.now(); await ctx.store.set(k, c); return out;
 }
@@ -172,8 +172,8 @@ export async function handle(req, ctx) {
         const yn = v => /^(y|yes|true|1)$/i.test(String(v ?? "").trim()) ? "Yes" : /^(n|no|false|0)$/i.test(String(v ?? "").trim()) ? "No" : "";
         const hot = yn(j.danger) === "Yes" || makeBot(D).hot(`${j.place || ""} ${j.note || ""}`), was = j.number ? (await load(store)).state.byR[+j.number] : null; if (j.number && !was) return json({error: "No report has that number."}, 404);
         /* A note goes on the same report. If it tells of danger, and that report was not a danger, or staff have checked or closed it, or it names another place, a new danger report opens, so staff hear of it and must check it. */
-        if (j.number && (!hot || (was.kind === "danger" && was.done == null && was.seen == null && (!j.place || !was.place || String(j.place).trim().toLowerCase() === was.place.toLowerCase())))) { await c.amend(+j.number, {place: j.place && was.place && String(j.place).trim().toLowerCase() === was.place.toLowerCase() ? "" : D.S(j.place, 80), f: D.feederIn(D.S(j.place, 80)), note: D.S(j.note, 160)}); return json({number: +j.number}); }
-        const place = D.S(j.place || (was && was.place) || "", 80), kind = hot ? "danger" : yn(j.credit) === "No" ? "nocredit" : "nopower", r = await c.report({kind, place, f: D.feederIn(place) || (was && !j.place ? was.f : ""), of: +j.number || 0, neigh: yn(j.neighbours) || "Not sure", note: D.S(j.note, 160)}), x = await c.look(r.n);
+        if (j.number && (!hot || (was.kind === "danger" && was.done == null && was.seen == null && (!j.place || !was.place || String(j.place).trim().toLowerCase() === was.place.toLowerCase())))) { await c.amend(+j.number, {place: j.place && was.place && String(j.place).trim().toLowerCase() === was.place.toLowerCase() ? "" : D.S(j.place, 80), f: D.feederIn(D.S(j.place, 80)), note: makeBot(D).part(j.note)}); return json({number: +j.number}); }
+        const place = D.S(j.place || (was && was.place) || "", 80), kind = hot ? "danger" : yn(j.credit) === "No" ? "nocredit" : "nopower", r = await c.report({kind, place, f: D.feederIn(place) || (was && !j.place ? was.f : ""), of: +j.number || 0, neigh: yn(j.neighbours) || "Not sure", note: makeBot(D).part(j.note)}), x = await c.look(r.n);
         const at = /^[\w-]{4,64}$/.test(j.ref || "") && kind !== "nocredit" ? `c/partner/${hash(j.ref)}` : ""; /* the first report stays the one that “power is back” answers */
         if (at && !(was && await store.get(at))) { const s = makeBot(D)({}).fresh("partner"); s.last = r.n; await store.set(at, {s, to: j.ref, out: [], at: now()}); }
         return json({number: r.n, status: x.t}); }

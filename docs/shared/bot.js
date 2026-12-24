@@ -14,7 +14,8 @@ const mk=function(api){
  const fresh=ch=>({ch,st:"menu",pg:0,last:0,d:{},told:0});
  async function say(s,text,key){
   const pg=s.pg,L=(e,p)=>s.pg?p:e,out=[],put=(t,b,al)=>out.push({t,b:b||null,al:!!al});
-  text=D.S(text,200);const low=text.toLowerCase().replace(/[.!?]+$/,"").trim();let k=key||"";
+  /* a long message is read to its end: danger is often the last thing people write */
+  const all=D.S(D.hide(text),2000),hot=key?-1:all.toLowerCase().search(HOT);text=hot>120?"… "+all.slice(hot-40,hot+160):D.S(text,200);const low=text.toLowerCase().replace(/[.!?]+$/,"").trim();let k=key||"";
   const YN=[["y",L("Yes","Yes")],["n",L("No","No")]],menu=t=>{s.st="menu";s.d={};put(t||L(`${C.co} faults. Is a wire down, or is your power off?`,`${C.co} faults. Wire don fall, abi light no dey?`),[["danger",L("Danger","Danger")],["dark",L("No power","No light")],["more",L("Something else","Another thing")]])};
   const where=()=>{s.st="where";put(L("Which estate, hall or street are you in?","Which estate, hall or street you dey?"))},credit=()=>{s.st="credit";put(L(`${s.d.place}. Does your meter show credit?`,`${s.d.place}. Credit dey your meter?`),YN)};
   /* a photo, voice note or sticker: keep the question open, and ask for words */
@@ -22,7 +23,7 @@ const mk=function(api){
   if(/^(pidgin|english)$/.test(low)){s.pg=low==="pidgin"?1:0;menu();return out}
   if(low==="/start"||/^(hi|hello|hey|good (morning|afternoon|evening)|menu|start|help|\/help)$/.test(low)){menu(L(`Hello. This is ${C.co}. Is a wire down, or is your power off?\n\nTo check a report, send its number. For Pidgin, send PIDGIN.`,`Hello. Na ${C.co} be this. Wire don fall, abi light no dey?\n\nTo check your report, send the number. For English, send ENGLISH.`));return out}
   /* danger comes before every other question, whatever the bot was waiting for */
-  if(k==="danger"||(!k&&s.st!=="danger"&&HOT.test(low))||(!k&&s.st==="menu"&&low==="1")){const p=k?null:D.findPlace(low),r=await api.report({kind:"danger",place:p?p[0]:"",f:p?p[1]:D.feederIn(low),note:k?"":text});s.d={n:r.n};s.last=r.n;s.told=0;
+  if(k==="danger"||(!k&&s.st!=="danger"&&HOT.test(low))||(!k&&s.st==="menu"&&low==="1")){const p=k?null:D.findPlace(low)||D.findPlace(all),r=await api.report({kind:"danger",place:p?p[0]:"",f:p?p[1]:D.feederIn(low),note:k?"":text});s.d={n:r.n};s.last=r.n;s.told=0;
    if(p){s.st="menu";put(L(`Keep away, and do not touch anyone in contact with the wire. ${sos(0)}\n\n${say0(r.n)[0]} Place: ${p[0]}.`,`Comot from there, no touch anybody wey the wire dey touch. ${sos(1)}\n\n${say0(r.n)[1]} Place: ${p[0]}.`),null,true)}
    else{s.st="danger";put(L(`Keep away, and do not touch anyone in contact with the wire. ${sos(0)}\n\n${say0(r.n)[0]} Where is it? Send the street, a landmark or the pole number.`,`Comot from there, no touch anybody wey the wire dey touch. ${sos(1)}\n\n${say0(r.n)[1]} Where e dey? Send the street, landmark or pole number.`),null,true)}return out}
   if(s.st==="danger"&&!k){const p=D.findPlace(low);if(!p&&(DARK.test(low)||!D.words(D.hide(text)).some(w=>!FILL.test(w)))){put(L("Where is it? Send the street, a landmark or the pole number.","Where e dey? Send the street, landmark or pole number."));return out}await api.amend(s.d.n,{place:p?p[0]:text.slice(0,80),f:p?p[1]:D.feederIn(low),note:p&&words(low)>words(p[0])?text:""});put(L(`Thank you. The location is added to report ${s.d.n}. Keep people away. ${sos(0)}`,`Thank you. We don add the place to report ${s.d.n}. Make people no go near. ${sos(1)}`));s.st="menu";return out}
@@ -44,6 +45,7 @@ const mk=function(api){
   else if(s.st==="where"||s.st==="which"){if(!k){const mt=text.replace(/\D/g,"");if(mt.length>=10&&C.meters&&C.meters[mt]){s.d={f:C.meters[mt][0],place:C.meters[mt][1]};k="here"}
     else{const x=D.findPlace(low),l=x?[x]:D.fits(low);if(l.length===1){s.d={place:l[0][0],f:l[0][1]};k="here"}
      else if(l.length>1){s.st="which";s.d={l:l.slice(0,9).map(p=>[p[0],p[1]])};put(l.length>9?L("Many places fit. Choose one, or send more of the name.","Plenty places fit. Choose one, or send more of the name."):L("Which one?","Which one?"),s.d.l.map((p,i)=>["p"+i,p[0]]));return out}
+     else if(/^map pin -?\d/.test(low)){s.d={place:text.slice(0,80),f:""};k="here"}
      else if(mt.length>=7||!D.words(D.hide(text)).some(w=>!FILL.test(w))){s.st="where";put(L("I need a place, not a number. Which estate, hall or street are you in?","Na place I need, no be number. Which estate, hall or street you dey?"))
      ;return out}
      else if(s.d.miss){s.d={place:text.slice(0,80),f:""};k="here"}
@@ -62,5 +64,7 @@ const mk=function(api){
  /* the message that goes out when the control room records “Customers told”; o is the outage, r the customer's report */
  function restored(s,o,r,now){s.st="back";s.told=1;s.d={place:r.place,f:r.f};const w=D.when(o.on,now),n=D.pubName(o);return{t:s.pg?`Light don come back for ${n} at ${w}. Your own don come?`:`Power on ${n} came back at ${w}. Is your own power back?`,b:[["y","Yes"],["n","No"]],al:false}}
  return{say,restored,fresh}};
-mk.hot=t=>HOT.test(String(t).toLowerCase());return mk;
+mk.hot=t=>HOT.test(String(t).toLowerCase());
+/* the part of a long note that tells of the danger */
+mk.part=t=>{const a=D.S(D.hide(String(t||"")),2000),i=a.toLowerCase().search(HOT);return i>110&&a.length>160?"… "+a.slice(i-30,i+125):a.slice(0,160)};return mk;
 function words(t){return D.words(t).length}});
