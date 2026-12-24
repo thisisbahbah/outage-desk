@@ -63,6 +63,8 @@ async function converse(ctx, ch, to, text, key) {
   const out = await makeBot(D)(customer(ctx.store, ctx.now, ch)).say(c.s, text, key);
   c.at = ctx.now(); await ctx.store.set(k, c); return out;
 }
+/* if a message could not be saved, forget that it was read, so that the copy Telegram or WhatsApp sends next is not thrown away */
+async function once(ctx, mark, ch, u) { try { return await converse(ctx, ch, u.chat, u.text, u.key); } catch (e) { await ctx.store.del(mark).catch(() => {}); throw e; } }
 async function sendOut(ctx, ch, to, m) {
   const {env, fetch} = ctx;
   if (ch === "telegram") return fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/sendMessage`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(Channels.telegram(to, m))});
@@ -151,14 +153,14 @@ export async function handle(req, ctx) {
       if (u.cb) await ctx.fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/answerCallbackQuery`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({callback_query_id: u.cb})}).catch(() => {});
       /* a member of staff sends “/staff” and the desk key once, to get danger alerts on this phone */
       const w = /^\/staff\s+(\S+)$/.exec(u.text); if (w) { const ok = same(w[1], env.DESK_KEY); if (ok) await store.set(`staff/${hash(u.chat)}`, {to: u.chat}); await sendOut(cx, "telegram", u.chat, {t: ok ? "Danger reports will now come to this phone. Delete the message with the key." : "That key is not right."}); return json({ok: 1}); }
-      for (const x of await converse(cx, "telegram", u.chat, u.text, u.key)) await sendOut(cx, "telegram", u.chat, x);
+      for (const x of await once(cx, `seen/tg-${u.id}`, "telegram", u)) await sendOut(cx, "telegram", u.chat, x);
       return json({ok: 1});
     }
     /* ---------- WhatsApp ---------- */
     if (p === "/hook/whatsapp") {
       if (m === "GET") return url.searchParams.get("hub.mode") === "subscribe" && same(url.searchParams.get("hub.verify_token"), env.WA_VERIFY) ? new Response(url.searchParams.get("hub.challenge") || "", {headers: {"Content-Type": "text/plain"}}) : json({error: "no"}, 403);
       const {raw, j} = await body(req, 2e5); if (!env.WA_SECRET || !same(req.headers.get("x-hub-signature-256"), "sha256=" + createHmac("sha256", env.WA_SECRET).update(raw).digest("hex"))) return json({error: "no"}, 403);
-      for (const w of Channels.readWhatsapp(j)) { const k = `seen/wa-${hash(w.id)}`; if (await store.get(k)) continue; await store.set(k, {at: now()}); for (const x of await converse(cx, "whatsapp", w.chat, w.text, w.key)) await sendOut(cx, "whatsapp", w.chat, x); }
+      for (const w of Channels.readWhatsapp(j)) { const k = `seen/wa-${hash(w.id)}`; if (await store.get(k)) continue; await store.set(k, {at: now()}); for (const x of await once(cx, k, "whatsapp", w)) await sendOut(cx, "whatsapp", w.chat, x); }
       return json({ok: 1});
     }
     /* ---------- a payment company's bot: it keeps its own customers, and passes only the fault report ---------- */

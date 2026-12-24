@@ -44,12 +44,12 @@ const link={mode:"",code:"",es:null,key:null,topic:"",out:[],busy:false,rev:"",t
   this.busy=false},
  stop(q){if(this.es)this.es.close();this.mq.forEach(m=>m.close());this.mq=[];this.es=null;this.mark=null;this.ntfy="";clearTimeout(this.t);clearTimeout(this.p);clearTimeout(this.a);this.mode="";this.txt="";this.out=[];if(!q){me.link=null;saveMe();render()}},
  /* ---------- our own server ---------- */
- async server(key){me.key=key;const r=await api("events?since=",{staff:true}).catch(()=>null);if(!r||r.status===401){me.key="";saveMe();return"That key was not accepted."}if(!r.ok)return"The server did not answer. Try again.";
-  const j=await r.json();tune(j.now);this.stop(true);me.link=null;saveMe();this.mode="server";this.txt="Linked to the server.";this.rev=j.rev;const have=new Set(j.events.map(e=>e.id));merge(j.events);this.send(EV.filter(e=>!have.has(e.id)&&!e.id.startsWith("smp-")));this.poll();render();return""},
- async poll(){clearTimeout(this.p);if(this.mode!=="server")return;try{const r=await api("events?since="+encodeURIComponent(this.rev),{staff:true});if(r.ok){const j=await r.json();tune(j.now);this.rev=j.rev;merge(j.events);if(this.txt!=="Linked to the server."&&!this.out.length){this.txt="Linked to the server.";render()}}}catch(e){this.txt="Lost touch with the server. Trying again.";render()}this.p=setTimeout(()=>this.poll(),document.hidden?15000:4000)}};
+ async server(key){me.key=key;const r=await api("events?since=",{staff:true}).catch(()=>null);if(r&&r.status===401){me.key="";saveMe();return"That key was not accepted."}if(!r||!r.ok)return"The server did not answer. Try again.";
+  const j=await r.json();tune(j.now);this.stop(true);me.link=null;saveMe();this.mode="server";this.lost=0;this.txt="Linked to the server.";this.rev=j.rev;const have=new Set(j.events.map(e=>e.id));merge(j.events);this.send(EV.filter(e=>!have.has(e.id)&&!e.id.startsWith("smp-")));this.poll();render();return""},
+ async poll(){clearTimeout(this.p);if(this.mode!=="server")return;try{const r=await api("events?since="+encodeURIComponent(this.rev),{staff:true});if(!r.ok)throw 0;const j=await r.json(),was=this.lost;this.lost=0;tune(j.now);this.rev=j.rev;merge(j.events);if(was||(this.txt!=="Linked to the server."&&!this.out.length)){if(!this.out.length)this.txt="Linked to the server.";render()}}catch(e){this.txt="Lost touch with the server. Trying again.";if(!this.lost){this.lost=now();render()}}this.p=setTimeout(()=>this.poll(),document.hidden?15000:4000)}};
 /* the site's own server, if it has one */
-const srv={on:false,base:CFG.server||""};
-const api=(p,o={})=>fetch(`${srv.base}/api/${p}`,{cache:"no-store",...o,headers:{...(o.body?{"Content-Type":"application/json"}:{}),...(o.staff?{"X-Desk-Key":me.key}:{})}});
+const srv={on:false,ready:Promise.resolve(),base:CFG.server||""};
+const api=(p,o={})=>fetch(`${srv.base}/api/${p}`,{cache:"no-store",signal:window.AbortSignal&&AbortSignal.timeout?AbortSignal.timeout(15e3):undefined,...o,headers:{...(o.body?{"Content-Type":"application/json"}:{}),...(o.staff?{"X-Desk-Key":me.key}:{})}});
 const remote={
  async report(f){const r=await api("report",{method:"POST",body:JSON.stringify(f)});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||"");return r.json()},
  async look(n,pg){const r=await api(`report/${n}${pg?"?pg=1":""}`);return r.ok?r.json():null},

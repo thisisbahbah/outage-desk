@@ -8,4 +8,4 @@ export const blobs = name => { const b = getStore({name, consistency: "strong"})
 const store = {}; const open = () => store.s || (store.s = blobs("outage-desk"));
 
 export default req => handle(req, {store: open(), env: process.env, now: Date.now, fetch});
-export const config = {path: ["/api/*", "/hook/*", "/intake/*"], rateLimit: {windowSize: 60, windowLimit: 120, aggregateBy: ["ip", "domain"]}};
+export const config = {path: ["/api/*", "/hook/*", "/intake/*"], rateLimit: {windowSize: 60, windowLimit: 600, aggregateBy: ["ip", "domain"]}};

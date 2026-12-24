@@ -23,7 +23,7 @@ async def main():
         async def tx(s='#app'): return re.sub(r'\s+',' ',await pg.inner_text(s))
         async def go(h): await pg.evaluate(f"jump('{h}')"); await pg.wait_for_timeout(120)
         await pg.goto(BASE+'/live/index.html'); await pg.wait_for_timeout(500); await shot('1home')
-        T('home','Is your light on?' in await tx())
+        T('home','Is your light on?' in await tx()); T('no word is split on the first screen',await pg.evaluate("[...document.querySelectorAll('.find button,.bl small')].every(e=>{const r=document.createRange();r.selectNodeContents(e);const n=new Set([...r.getClientRects()].map(q=>Math.round(q.top))).size;return n<=e.textContent.trim().split(/[ /-]/).length})"))
         # a customer asks, then reports
         await pg.fill('#in-q','cedar court'); await pg.click('.find button'); T('on as far as we know','Yes, as far as we know' in await tx())
         await pg.click('text=My light is off. Report it'); await pg.click('[data-a="set:credit:Yes"]'); await pg.click('[data-a="set:neigh:Yes"]'); await shot('2report'); await pg.click('button.w'); await pg.wait_for_timeout(100)
@@ -36,7 +36,7 @@ async def main():
         await go('report'); await pg.evaluate("ACT.again()"); await pg.click('[data-a="set:kind:danger"]'); await pg.fill('#in-place','Palm Gate'); await pg.press('#in-place','Tab'); await pg.keyboard.type('Sparks, call 08031234567'); await pg.click('button.w'); await pg.wait_for_timeout(120); t=await tx(); D112='112' in t and 'Nobody is watching' in t; T('the description is kept after Tab, without the number',await pg.evaluate("S.rep.at(-1).note")=='Sparks, call [number removed]',await pg.evaluate("S.rep.at(-1).note")); await pg.evaluate("add('seen',{n:S.rep.at(-1).n});add('done',{n:S.rep.at(-1).n,how:'test'})")
         await pg.evaluate("ACT.again()"); await pg.fill('#in-place','cedar'); await pg.click('[data-a="set:credit:No"]'); await pg.click('button.w'); T('half a name asks which one','Which one?' in await tx()); await pg.click('[data-a="place:Cedar Court"]'); await pg.click('button.w'); await pg.wait_for_timeout(100); T('and then it has a feeder',await pg.evaluate("S.rep.at(-1).f")=='CDR')
         # control room
-        await go('desk'); T('asks who','Who is at the desk?' in await tx()); await pg.fill('#in-who','Control room, night'); await pg.click('text=Open the control room'); await pg.wait_for_timeout(100)
+        await go('desk'); T('asks who','Who is at the desk?' in await tx()); await pg.fill('#in-who','Control room, night'); await pg.click('text=Open the control room'); await pg.wait_for_timeout(100); T('no box about a lost link on a desk that has none','No link' not in await tx()); await pg.evaluate("ACT.bell()"); T('the bell can be tried','The bell is on' in await pg.inner_text('body'))
         t=await tx(); T('a stranger is sent to 112',D112); T('danger first',t.index('Danger report')<t.index('Which feeder')); T('danger place','Cedar Close' in t,t[:200]); await shot('5desk')
         await pg.click('.fgrid button:has-text("Cedar")'); await shot('6new'); await pg.click('text=Record it'); await pg.wait_for_timeout(100); t=await tx(); T('record opened','Has a crew gone?' in t,t[:200]); T('one report tied','1 customer report' in t)
         T('no shortcut with danger open','It came back by itself' not in t)

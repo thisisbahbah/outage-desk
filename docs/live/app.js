@@ -24,9 +24,10 @@ onChange=list=>{const hot=e=>{const r=S.byR[e.n];return r&&r.kind==="danger"&&r.
  if(list.some(e=>e.k==="step"&&e.s==="told"))afterTold();if(cust()===local)news=D.notices(S,now(),pg());if(!(route==="chat"&&typing())||list.length)render()};
 /* a customer who says power is back closes the report; “told” also closes those tied to the outage */
 const ACT={
+ bell(){ring();toast("The bell is on. That was its sound.");setTimeout(()=>{if(!typing())render()},300)},
  lang(){me.pg=!me.pg;if(me.chat)me.chat.s.pg=me.pg?1:0;saveMe();news=[];render();fetchNews();ui.look=null;lookAll()},
  q(p){ui.q=p;ui["in-q"]=p;ui.qs=null;render()},rq(p){ui.r={kind:"nopower",place:p};ui["in-place"]=p;ui.done=null;jump("report")},rdanger(){ui.r={kind:"danger"};ui.done=null;ui["in-place"]=null;jump("report")},
- async mine(p){try{const j=await cust().report({kind:"nopower",place:p,f:D.PF[p]||"",neigh:"Not sure",note:""});remember(j.n);ui.done={n:j.n,kind:"nopower"};jump("report")}catch(e){toast("It was not sent. Check your network.")}},
+ async mine(p){try{await srv.ready;const j=await cust().report({kind:"nopower",place:p,f:D.PF[p]||"",neigh:"Not sure",note:""});remember(j.n);ui.done={n:j.n,kind:"nopower"};jump("report")}catch(e){toast("It was not sent. Check your network.")}},
  set(k,v){(ui.r=ui.r||{})[k]=v;ui.err="";render()},place(p){ui.r.place=p;ui["in-place"]=p;ui.which=null;ui.err="";const i=$("#in-place");if(i)i.value=p;render()},again(){ui.done=null;ui.r=null;render()},ck(k,t){talk(t,k)},cnew(){me.chat=null;ui.cb=0;saveMe();render()},
  seen(n){add("seen",{n:+n,c:S.byR[n].more||0});toast("Marked as checked.")},close(n){add("done",{n:+n,c:S.byR[n].more||0,how:"Closed by the control room"});toast("Closed.")},safe(f){startNew(f,"","safety")},new(f,...a){startNew(f,a.join(":"))},
  newsys(){ui.err="";ui.n={sys:1,l:[],t:now()};jump("desk-new")},tog(f){const l=ui.n.l;ui.n.l=l.includes(f)?l.filter(x=>x!==f):l.concat(f);render()},quick,fix(k){ui.fx=k;ui.xerr="";render();const c=$('[data-f="fix"]');if(c)c.scrollIntoView({block:"center"})},fixno(){ui.fx=null;render()},
@@ -56,10 +57,14 @@ window.addEventListener("online",()=>link.flush());
 /* the page moves with the clock: minutes off, warnings and the next update */
 setInterval(()=>{tick++;if(cust()===local){const n=D.notices(S,now(),pg());if(JSON.stringify(n)!==JSON.stringify(news)){news=n;if(ROUTES_C.includes(route)&&!typing())render()}}else if(tick%4===0&&!document.hidden)fetchNews();
  if(tick%12===0){if(/^desk($|-o_)/.test(route)&&!typing())render();lookAll()}if(tick%2===0)chatNews()},5000);
+/* is there a server? No answer is not the same as no server: until it answers, a report must fail aloud, and not stay on this phone */
+async function find(){let j=null,no=false;try{const r=await api("health");if(r.status===429||r.status>=500)no=true;else j=r.ok&&(r.headers.get("content-type")||"").includes("json")?await r.json():{}}catch(e){no=true}
+ if(j){me.srv=j.desk===1?1:0;saveMe()}srv.on=j?j.desk===1:me.srv!==0;if(srv.on&&!no&&me.key&&link.mode!=="server")await link.server(me.key);
+ if(no||(srv.on&&me.key&&link.mode!=="server"))setTimeout(find,5000);if(srv.on){news=[];fetchNews()}if(!typing())render()}
 async function begin(){$("#co").textContent=CFG.co;if(CFG.logo){$(".brand").innerHTML=`<img src="${CFG.logo}" alt="${esc(CFG.co)}" style="height:40px;width:auto">`}$("#banner").innerHTML=CFG.banner;
  $("#foot").innerHTML=`<span>${esc(CFG.note)}</span><span>${CFG.site===false?"":`<a href="../">The demo site</a> · <a href="../tools/">Every tool to download</a>`}${CFG.repo?` · <a href="${CFG.repo}" target="_blank" rel="noopener">Code on GitHub</a>`:""}</span>`;
  news=D.notices(S,now(),pg());go();
- if(!window.claude&&!/github\.io$/.test(location.hostname)&&/^http/.test(location.protocol)){try{const r=await api("health"),j=r.ok&&(r.headers.get("content-type")||"").includes("json")?await r.json():null;srv.on=!!(j&&j.desk===1)}catch(e){}if(srv.on){if(me.key)await link.server(me.key);news=[];fetchNews()}render()}
+ if(!window.claude&&!/github\.io$/.test(location.hostname)&&/^http/.test(location.protocol))await(srv.ready=find());
  if(CFG.relay!==false&&me.link&&!link.mode)link.start(me.link.code);if(CFG.relay!==false&&me.tg&&me.tg.run)tg.start();
  if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{})}
 begin();
