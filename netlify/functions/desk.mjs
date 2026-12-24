@@ -3,7 +3,7 @@ import {getStore} from "@netlify/blobs";
 import {handle} from "../../server/desk-server.mjs";
 
 export const blobs = name => { const b = getStore({name, consistency: "strong"}); return {
-  get: k => b.get(k, {type: "json"}), set: (k, v) => b.setJSON(k, v), del: k => b.delete(k),
+  get: k => b.get(k, {type: "json"}), set: (k, v) => b.setJSON(k, v), claim: (k, v) => b.setJSON(k, v, {onlyIfNew: true}).then(x => x.modified), del: k => b.delete(k),
   list: async prefix => (await b.list({prefix})).blobs.map(x => x.key)}; };
 const store = {}; const open = () => store.s || (store.s = blobs("outage-desk"));
 

@@ -64,10 +64,16 @@ function inTurn(ctx, k, f) {
   const r = ctx.store.root || ctx.store, m = lines.get(r) || new Map(), p = (m.get(k) || Promise.resolve()).catch(() => {}).then(ctx.many ? () => across(r, k, f) : f);
   lines.set(r, m); m.set(k, p); p.catch(() => {}).then(() => { if (m.get(k) === p) m.delete(k); }); return p;
 }
+/* a ticket keeps the order. claim() writes only if nothing is there, so two copies can never both hold the turn, however slow the store is */
 async function across(r, k, f) {
-  const at = Date.now(), pre = `turn/${hash(k)}/`, mine = pre + pad(at) + "-" + id(); await r.set(mine, {at});
-  try { for (let i = 0; i < 40; i++) { await nap(100); const l = (await r.list(pre)).sort().filter(x => at - +x.slice(pre.length, pre.length + 14) < 15e3); if (!l.length || l[0] === mine) break; } return await f(); }
-  finally { await r.del(mine).catch(() => {}); }
+  const at = Date.now(), pre = `turn/${hash(k)}/`, mine = pre + pad(at) + "-" + id(), key = `hold/${hash(k)}`; await r.set(mine, {at});
+  try {
+    for (let i = 0; i < 40; i++) {
+      await nap(100); const l = (await r.list(pre)).sort().filter(x => at - +x.slice(pre.length, pre.length + 14) < 15e3); if (l.length && l[0] !== mine) continue;
+      if (await r.claim(key, {at: Date.now(), mine})) break; const c = await r.get(key); if (c && Date.now() - c.at > 15e3) await r.del(key);
+    }
+    return await f();
+  } finally { const c = await r.get(key).catch(() => null); if (c && c.mine === mine) await r.del(key).catch(() => {}); await r.del(mine).catch(() => {}); }
 }
 async function converse(ctx, ch, to, text, key) {
   const k = `c/${ch}/${hash(to)}`, c = (await ctx.store.get(k)) || {s: makeBot(D)({}).fresh(ch), to: String(to), out: []};
@@ -110,6 +116,7 @@ export async function tidy(ctx) {
   const t = ctx.now(); let n = 0;
   for (const k of await ctx.store.list("c/")) { const c = await ctx.store.get(k); if (!c || t - (c.at || 0) > MONTH) { await ctx.store.del(k); n++; } }
   for (const k of await ctx.store.list("turn/")) if (t - +k.split("/")[2].slice(0, 14) > D.H) await ctx.store.del(k);
+  for (const k of await ctx.store.list("hold/")) { const c = await ctx.store.get(k); if (!c || t - c.at > D.H) await ctx.store.del(k); }
   for (const k of await ctx.store.list("seen/")) { const c = await ctx.store.get(k); if (!c || t - c.at > 3 * D.DAY) await ctx.store.del(k); }
   return n;
 }
