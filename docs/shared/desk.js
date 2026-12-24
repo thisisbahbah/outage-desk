@@ -36,8 +36,8 @@ const S=(v,n=60)=>String(v==null?"":v).replace(/[<>`\u0000-\u001f\u007f-\u009f\u
 const num=(v,lo,hi)=>{v=Number(v);return v==null||!isFinite(v)?null:Math.max(lo,Math.min(hi,Math.round(v)))},pick=(v,l,d="")=>l.includes(v)?v:d;
 const T=v=>num(v,1e12,5e12);
 const SHAPE={
- rep:e=>e.n>=100000&&e.n<=999999&&KIND[e.kind]&&{n:+e.n,ch:pick(e.ch,Object.keys(CH),"web"),kind:e.kind,place:S(hide(e.place),80),f:FN[e.f]?e.f:"",neigh:pick(e.neigh,["Yes","No","Not sure"]),note:S(hide(e.note),160),of:num(e.of||0,0,999999)||0},
- add:e=>({n:+e.n||0,place:S(hide(e.place),80),f:FN[e.f]?e.f:"",note:S(hide(e.note),160)}),
+ rep:e=>e.n>=100000&&e.n<=999999&&KIND[e.kind]&&{n:+e.n,ch:pick(e.ch,Object.keys(CH),"web"),kind:e.kind,place:S(hide(e.place),80),f:FN[e.f]?e.f:"",neigh:pick(e.neigh,["Yes","No","Not sure"]),note:S(hide(e.note),500),of:num(e.of||0,0,999999)||0},
+ add:e=>({n:+e.n||0,place:S(hide(e.place),80),f:FN[e.f]?e.f:"",note:S(hide(e.note),500)}),
  seen:e=>({n:+e.n||0,c:e.c==null?null:num(e.c,0,999)}),done:e=>({n:+e.n||0,how:S(hide(e.how),80),c:e.c==null?null:num(e.c,0,999)}),
  off:e=>FN[e.f]&&T(e.at)&&{o:S(e.o,40),f:e.f,area:S(e.area,80),type:pick(e.type,TYPES.map(x=>x[0]),"feeder"),relay:pick(e.relay,RELAYS,RELAYS[4]),at:T(e.at),kw:num(e.kw,0,1e6)||0,cust:num(e.cust,0,CUSTS)||0,note:S(hide(e.note),160)},
  step:e=>SN[e.s]&&e.s!=="off"&&T(e.at)&&{o:S(e.o,40),s:e.s,at:T(e.at),loc:S(hide(e.loc),60),cause:CN[e.cause]?e.cause:""},

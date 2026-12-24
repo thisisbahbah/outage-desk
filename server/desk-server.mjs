@@ -57,9 +57,22 @@ function customer(store, now, ch) {
 
 /* ---------- one conversation for each chat; the phone number or chat id is kept only so that we can answer ---------- */
 const MONTH = 30 * D.DAY;
+/* messages from one chat are handled one at a time, in the order they came: a phone that gets its network back sends several at once.
+   Where several copies of this server run side by side (ctx.many), they take turns through the store. */
+const lines = new WeakMap(), nap = ms => new Promise(r => setTimeout(r, ms));
+function inTurn(ctx, k, f) {
+  const r = ctx.store.root || ctx.store, m = lines.get(r) || new Map(), p = (m.get(k) || Promise.resolve()).catch(() => {}).then(ctx.many ? () => across(r, k, f) : f);
+  lines.set(r, m); m.set(k, p); p.catch(() => {}).then(() => { if (m.get(k) === p) m.delete(k); }); return p;
+}
+async function across(r, k, f) {
+  const at = Date.now(), pre = `turn/${hash(k)}/`, mine = pre + pad(at) + "-" + id(); await r.set(mine, {at});
+  try { for (let i = 0; i < 40; i++) { await nap(100); const l = (await r.list(pre)).sort().filter(x => at - +x.slice(pre.length, pre.length + 14) < 15e3); if (!l.length || l[0] === mine) break; } return await f(); }
+  finally { await r.del(mine).catch(() => {}); }
+}
 async function converse(ctx, ch, to, text, key) {
   const k = `c/${ch}/${hash(to)}`, c = (await ctx.store.get(k)) || {s: makeBot(D)({}).fresh(ch), to: String(to), out: []};
   if (c.at && ctx.now() - c.at > (c.s.st === "danger" ? 720 : 30) * D.MIN && c.s.st !== "back") c.s.st = "menu";
+  if (c.at && ctx.now() - c.at > 720 * D.MIN) c.s.q = 0; if (c.at && ctx.now() - c.at > 10 * D.MIN) c.s.p = 0;
   const out = await makeBot(D)(customer(ctx.store, ctx.now, ch)).say(c.s, text, key);
   c.at = ctx.now(); await ctx.store.set(k, c); return out;
 }
@@ -96,6 +109,7 @@ function busy1(k, t) { const l = tries.get(k) || [0]; if (t - l[0] < 6e4) return
 export async function tidy(ctx) {
   const t = ctx.now(); let n = 0;
   for (const k of await ctx.store.list("c/")) { const c = await ctx.store.get(k); if (!c || t - (c.at || 0) > MONTH) { await ctx.store.del(k); n++; } }
+  for (const k of await ctx.store.list("turn/")) if (t - +k.split("/")[2].slice(0, 14) > D.H) await ctx.store.del(k);
   for (const k of await ctx.store.list("seen/")) { const c = await ctx.store.get(k); if (!c || t - c.at > 3 * D.DAY) await ctx.store.del(k); }
   return n;
 }
@@ -122,7 +136,7 @@ export async function handle(req, ctx) {
     const look = /^\/api\/report\/(\d{6})$/.exec(p);
     if (look && m === "GET") { const x = await customer(store, now, "web").look(+look[1], url.searchParams.has("pg")); return x ? json(x) : json({error: "No report has that number."}, 404); }
     if (p === "/api/chat") {
-      if (m === "POST") { const {j} = await body(req, 4000); if (!/^[a-z0-9]{20,48}$/.test(j.sid || "")) return json({error: "No chat."}, 400); if ((busy("chat " + j.sid, now(), 60) || busy(ip, now(), 300)) && j.key !== "danger" && !makeBot(D).hot(j.text || "") && ((await store.get(`c/chat/${hash(j.sid)}`)) || {s: {}}).s.st !== "danger") return slow(); return json({out: await converse(cx, "chat", j.sid, String(j.text || ""), String(j.key || "").slice(0, 12))}); }
+      if (m === "POST") { const {j} = await body(req, 4000); if (!/^[a-z0-9]{20,48}$/.test(j.sid || "")) return json({error: "No chat."}, 400); if ((busy("chat " + j.sid, now(), 60) || busy(ip, now(), 300)) && j.key !== "danger" && !makeBot(D).hot(j.text || "") && ((await store.get(`c/chat/${hash(j.sid)}`)) || {s: {}}).s.st !== "danger") return slow(); return json({out: await inTurn(ctx, "chat" + j.sid, () => converse(cx, "chat", j.sid, String(j.text || ""), String(j.key || "").slice(0, 12)))}); }
       const sid = url.searchParams.get("sid") || "", k = `c/chat/${hash(sid)}`, c = /^[a-z0-9]{20,48}$/.test(sid) && await store.get(k); if (!c || !c.out.length) return json({out: []});
       const out = c.out; c.out = []; await store.set(k, c); return json({out: out.map(({t, b, al}) => ({t, b, al}))});
     }
@@ -149,6 +163,7 @@ export async function handle(req, ctx) {
     if (p === "/hook/telegram" && m === "POST") {
       if (!same(req.headers.get("x-telegram-bot-api-secret-token"), env.TELEGRAM_SECRET)) return json({error: "no"}, 401);
       const u = Channels.readTelegram((await body(req)).j); if (!u || !u.priv) return json({ok: 1});
+      return await inTurn(ctx, "tg" + u.chat, async () => {
       if (await store.get(`seen/tg-${u.id}`)) return json({ok: 1}); await store.set(`seen/tg-${u.id}`, {at: now()});
       if (u.cb) await ctx.fetch(`https://api.telegram.org/bot${env.TELEGRAM_TOKEN}/answerCallbackQuery`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({callback_query_id: u.cb})}).catch(() => {});
       /* a member of staff sends “/staff” and the desk key once, to get danger alerts on this phone */
@@ -156,19 +171,20 @@ export async function handle(req, ctx) {
       if (u.ed && !makeBot(D).hot(u.text)) { await sendOut(cx, "telegram", u.chat, Channels.CHANGED); return json({ok: 1}); }
       for (const x of await once(cx, `seen/tg-${u.id}`, "telegram", u)) await sendOut(cx, "telegram", u.chat, x);
       return json({ok: 1});
+      });
     }
     /* ---------- WhatsApp ---------- */
     if (p === "/hook/whatsapp") {
       if (m === "GET") return url.searchParams.get("hub.mode") === "subscribe" && same(url.searchParams.get("hub.verify_token"), env.WA_VERIFY) ? new Response(url.searchParams.get("hub.challenge") || "", {headers: {"Content-Type": "text/plain"}}) : json({error: "no"}, 403);
       const {raw, j} = await body(req, 2e5); if (!env.WA_SECRET || !same(req.headers.get("x-hub-signature-256"), "sha256=" + createHmac("sha256", env.WA_SECRET).update(raw).digest("hex"))) return json({error: "no"}, 403);
-      for (const w of Channels.readWhatsapp(j)) { const k = `seen/wa-${hash(w.id)}`; if (await store.get(k)) continue; await store.set(k, {at: now()}); for (const x of await once(cx, k, "whatsapp", w)) await sendOut(cx, "whatsapp", w.chat, x); }
+      for (const w of Channels.readWhatsapp(j)) await inTurn(ctx, "wa" + w.chat, async () => { const k = `seen/wa-${hash(w.id)}`; if (await store.get(k)) return; await store.set(k, {at: now()}); for (const x of await once(cx, k, "whatsapp", w)) await sendOut(cx, "whatsapp", w.chat, x); });
       return json({ok: 1});
     }
     /* ---------- a payment company's bot: it keeps its own customers, and passes only the fault report ---------- */
     if (p.startsWith("/intake/")) {
       if (!same(req.headers.get("x-partner-key"), env.PARTNER_KEY)) return json({error: "The partner key is needed."}, 401);
       const one = /^\/intake\/report\/(\d{6})$/.exec(p); if (one && m === "GET") { const x = await customer(store, now, "partner").look(+one[1]); return x ? json({number: +one[1], status: x.t, open: x.off}) : json({error: "No report has that number."}, 404); }
-      if (p === "/intake/chat" && m === "POST") { const {j} = await body(req, 4000); if (!/^[\w-]{4,64}$/.test(j.ref || "")) return json({error: "Send your own reference for this customer as ref."}, 400); return json({ref: j.ref, messages: (await converse(cx, "partner", j.ref, String(j.text || ""), String(j.key || "").slice(0, 12))).map(x => ({text: x.t, buttons: x.b || [], urgent: x.al}))}); }
+      if (p === "/intake/chat" && m === "POST") { const {j} = await body(req, 4000); if (!/^[\w-]{4,64}$/.test(j.ref || "")) return json({error: "Send your own reference for this customer as ref."}, 400); return json({ref: j.ref, messages: (await inTurn(ctx, "pay" + j.ref, () => converse(cx, "partner", j.ref, String(j.text || ""), String(j.key || "").slice(0, 12)))).map(x => ({text: x.t, buttons: x.b || [], urgent: x.al}))}); }
       if (p === "/intake/report" && m === "POST") { const {j} = await body(req, 4000), c = customer(store, now, "partner");
         const yn = v => /^(y|yes|true|1)$/i.test(String(v ?? "").trim()) ? "Yes" : /^(n|no|false|0)$/i.test(String(v ?? "").trim()) ? "No" : "";
         const hot = yn(j.danger) === "Yes" || makeBot(D).hot(`${j.place || ""} ${j.note || ""}`), was = j.number ? (await load(store)).state.byR[+j.number] : null; if (j.number && !was) return json({error: "No report has that number."}, 404);

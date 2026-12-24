@@ -75,7 +75,7 @@ const outRows=(l,now)=>l.map(o=>[o.code,FN[o.f].name,o.area,TN[o.type],o.off,o.s
 /* an outage that began earlier is shown again, but it is counted on the day it began */
 const oldRows=(l,now)=>outRows(l,now).map(q=>{q[17]="No, began earlier";return q});
 const REP=["Report","Received","Through","Type","Place","Feeder","Neighbours off too","Note","Checked","Closed","Tied to outage"];
-const repRows=(s,l)=>l.map(r=>[r.n,r.t,CH[r.ch],KIND[r.kind],r.place,r.f?FN[r.f].name:"",r.neigh,r.note,r.seen,r.done,(D.evOf(s,r)||{}).code||""]);
+const repRows=(s,l)=>l.map(r=>[r.n,r.t,CH[r.ch],KIND[r.kind],r.place,r.f?FN[r.f].name:"",r.neigh,r.note.length>2000?r.note.slice(0,2000)+"… The rest is at the desk.":r.note,r.seen,r.done,(D.evOf(s,r)||{}).code||""]);
 const LOG=["When","Who","Outage","What was recorded","Why"];const logRows=(s,from,to)=>s.log.filter(l=>l.t>=from&&l.t<to).map(l=>[l.t,l.by,(s.byO[l.o]||{}).code||"",l.x,l.y]);
 const cell=v=>{v=v==null?"":String(v);if(/^[=+\-@\t]/.test(v)&&isNaN(v))v="'"+v;return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const TIMES={out:[4,5,6,7,8,9],rep:[1,8,9],log:[0]},stamp=t=>t==null?"":ymd(t)+" "+hm(t);

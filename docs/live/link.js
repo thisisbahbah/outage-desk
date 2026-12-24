@@ -38,7 +38,7 @@ const link={mode:"",code:"",es:null,key:null,topic:"",out:[],busy:false,rev:"",t
  async send(l){if(!this.mode||!l.length)return;this.out.push(...l);this.flush();if(this.mode==="relay"&&this.key){const t=await this.lock(l.length>80?this.recent().slice(-80):l);this.mq.forEach(m=>m.send(t))}},
  async flush(){if(this.busy||!this.out.length)return;this.busy=true;
   try{while(this.out.length){if(this.mode==="server"){const l=this.out.slice(0,200);const r=await api("events",{method:"POST",body:JSON.stringify({events:l}),staff:true});if(!r.ok)throw new Error();this.out.splice(0,l.length)}
-   else if(this.mode==="relay"){let n=0,z=0;while(n<this.out.length&&z<2300){z+=JSON.stringify(this.out[n]).length+1;n++}const r=await fetch(`${NTFY}/${this.topic}`,{method:"POST",body:await this.lock(this.out.slice(0,n))});if(!r.ok)throw new Error("relay "+r.status);this.out.splice(0,n)}else break}
+   else if(this.mode==="relay"){let n=0,z=0;/* these services carry 4,096 bytes a message, and locking adds a third */for(;n<this.out.length;n++){const b=enc.encode(JSON.stringify(this.out[n])).length+1;if(n&&z+b>2900)break;z+=b}const r=await fetch(`${NTFY}/${this.topic}`,{method:"POST",body:await this.lock(this.out.slice(0,n))});if(!r.ok)throw new Error("relay "+r.status);this.out.splice(0,n)}else break}
    if(this.mode==="relay"&&this.mark)this.mark(true);if(this.mode==="server"&&/Waiting/.test(this.txt)){this.txt="Linked to the server.";render()}}
   catch(e){if(this.mode==="relay"){if(this.ntfy!=="down"){this.ntfy="down";render()}}else{this.txt="Waiting to send. It will go when the network is back.";render()}clearTimeout(this.t);this.t=setTimeout(()=>this.flush(),this.mode==="relay"?20000:6000)}
   this.busy=false},

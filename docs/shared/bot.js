@@ -13,26 +13,32 @@ const say0=(n,p)=>C.sample?[`Saved on this sample desk as report ${n}. Nobody is
 const mk=function(api){
  const fresh=ch=>({ch,st:"menu",pg:0,last:0,d:{},told:0});
  async function say(s,text,key){
-  const pg=s.pg,L=(e,p)=>s.pg?p:e,out=[],put=(t,b,al)=>out.push({t,b:b||null,al:!!al});
+  const before=s.p||null;s.p=0;const L=(e,p)=>s.pg?p:e,out=[],put=(t,b,al)=>out.push({t,b:b||null,al:!!al});
   /* a long message is read to its end: danger is often the last thing people write */
-  const all=D.S(D.hide(text),2000),hot=key?-1:all.toLowerCase().search(HOT);text=hot>120?"… "+all.slice(hot-40,hot+160):D.S(text,200);const low=text.toLowerCase().replace(/[.!?]+$/,"").trim();let k=key||"";
+  const all=D.S(D.hide(text),2000),hot=key?-1:all.toLowerCase().search(HOT);/* what goes in the note: all of it, or the part about the danger when it is very long */
+  const words0=all.length<=500?all:hot>300?"… "+all.slice(hot-100,hot+390):all.slice(0,500),part=all.length>500?" "+(s.pg?"Your message long, so I keep only part of am.":"Your message was long, so only part of it is kept."):"";text=hot>120?"… "+all.slice(hot-40,hot+160):D.S(text,200);const low=text.toLowerCase().replace(/[.!?]+$/,"").trim();let k=key||"";
   const YN=[["y",L("Yes","Yes")],["n",L("No","No")]],menu=t=>{s.st="menu";s.d={};put(t||L(`${C.co} faults. Is a wire down, or is your power off?`,`${C.co} faults. Wire don fall, abi light no dey?`),[["danger",L("Danger","Danger")],["dark",L("No power","No light")],["more",L("Something else","Another thing")]])};
   const where=()=>{s.st="where";put(L("Which estate, hall or street are you in?","Which estate, hall or street you dey?"))},credit=()=>{s.st="credit";put(L(`${s.d.place}. Does your meter show credit?`,`${s.d.place}. Credit dey your meter?`),YN)};
   /* a photo, voice note or sticker: keep the question open, and ask for words */
   if(!text&&!k&&!["credit","near","back"].includes(s.st)){if(s.st==="where"||s.st==="which")put(L("I can read only words. Which estate, hall or street are you in?","Na only words I fit read. Which estate, hall or street you dey?"));else if(s.st==="danger")put(L("I can read only words. Where is it? Send the street, a landmark or the pole number.","Na only words I fit read. Where e dey? Send the street, landmark or pole number."));else menu(L("I can read only words, not pictures or voice notes. Is a wire down, or is your power off?","Na only words I fit read, no be picture or voice note. Wire don fall, abi light no dey?"));return out}
-  if(/^(pidgin|english)$/.test(low)){s.pg=low==="pidgin"?1:0;menu();return out}
+  /* “where is it?” is asked again after a greeting, a change of language or an old button; it is not dropped */
+  const again=()=>{s.st="danger";const n=s.d.n;put(L(`Report ${n} is saved. ${s.d.got?"If you have not sent the place: ":""}Where is it? Send the street, a landmark or the pole number. ${sos(0)}`,`Report ${n} don save. ${s.d.got?"If you never send the place: ":""}Where e dey? Send the street, landmark or pole number. ${sos(1)}`),null,true);return out};
+  if(/^(pidgin|english)$/.test(low)){s.pg=low==="pidgin"?1:0;if(s.st==="danger")return again();menu();return out}
+  if(s.st==="danger"&&(/^(\/start|hi|hello|hey|good (morning|afternoon|evening)|menu|start|help|\/help)$/.test(low)||(k&&!/^(danger|dark|more|num|req|r\d)$/.test(k))))return again();
   if(low==="/start"||/^(hi|hello|hey|good (morning|afternoon|evening)|menu|start|help|\/help)$/.test(low)){menu(L(`Hello. This is ${C.co}. Is a wire down, or is your power off?\n\nTo check a report, send its number. For Pidgin, send PIDGIN.`,`Hello. Na ${C.co} be this. Wire don fall, abi light no dey?\n\nTo check your report, send the number. For English, send ENGLISH.`));return out}
   /* danger comes before every other question, whatever the bot was waiting for */
-  if(k==="danger"||(!k&&s.st!=="danger"&&HOT.test(low))||(!k&&s.st==="menu"&&low==="1")){const p=k?null:D.findPlace(low)||D.findPlace(all),r=await api.report({kind:"danger",place:p?p[0]:"",f:p?p[1]:D.feederIn(low),note:k?"":text});s.d={n:r.n};s.last=r.n;s.told=0;
+  if(k==="danger"||(!k&&s.st!=="danger"&&HOT.test(low))||(!k&&s.st==="menu"&&low==="1")){const p=(k?null:D.findPlace(low)||D.findPlace(all))||before,r=await api.report({kind:"danger",place:p?p[0]:"",f:p?p[1]:D.feederIn(low),note:k?"":words0});s.d={n:r.n};s.last=r.n;s.told=0;s.q=p?0:r.n;
    if(p){s.st="menu";put(L(`Keep away, and do not touch anyone in contact with the wire. ${sos(0)}\n\n${say0(r.n)[0]} Place: ${p[0]}.`,`Comot from there, no touch anybody wey the wire dey touch. ${sos(1)}\n\n${say0(r.n)[1]} Place: ${p[0]}.`),null,true)}
    else{s.st="danger";put(L(`Keep away, and do not touch anyone in contact with the wire. ${sos(0)}\n\n${say0(r.n)[0]} Where is it? Send the street, a landmark or the pole number.`,`Comot from there, no touch anybody wey the wire dey touch. ${sos(1)}\n\n${say0(r.n)[1]} Where e dey? Send the street, landmark or pole number.`),null,true)}return out}
+  if(s.st==="menu"&&!k&&s.q&&!DARK.test(low)&&!HOT.test(low)&&D.findPlace(low)){s.st="danger";s.d={n:s.q}}
   /* people in danger send short messages one after another. Only a place ends the question; any other words go on the same report */
-  if(s.st==="danger"&&!k&&s.d.got&&!D.findPlace(low)&&(DARK.test(low)||/^(report|check|number|no)?\s*#?\s*\d{3}\s?\d{3}$/.test(low))){s.st="menu";s.d={}}
+  if(s.st==="danger"&&!k&&s.d.got&&!D.findPlace(low)&&DARK.test(low)){s.st="menu";s.d={}}
+  const no6=!k&&/^(?:report|check|number|no)?\s*#?\s*(\d{3})\s?(\d{3})$/.exec(low);if(s.st==="danger"&&no6){const x=await api.look(+(no6[1]+no6[2]),s.pg);if(x){put(`${no6[1]}${no6[2]}: ${x.t}`);return s.d.got?out:again()}if(s.d.got){put(L("I cannot find that number. Check it and send it again.","I no see that number. Check am, send am again."));return out}}
   if(s.st==="danger"&&!k){const p=D.findPlace(low)||D.findPlace(all),n=s.d.n,ask=L("Where is it? Send the street, a landmark or the pole number.","Where e dey? Send the street, landmark or pole number."),safe=L(`Keep people away. ${sos(0)}`,`Make people no go near. ${sos(1)}`);
    if(!p&&(DARK.test(low)||!D.words(D.hide(text)).some(w=>!FILL.test(w)))){put(s.d.got?L(`Report ${n} is saved. If you have not sent the place: ${ask}`,`Report ${n} don save. If you never send the place: ${ask}`):ask);return out}
-   if(!p&&(s.d.got||HOT.test(low))){await api.amend(n,{place:"",f:"",note:text});put(L(`Thank you. That is added to report ${n}. ${s.d.got?"":ask+" "}${safe}`,`Thank you. We don add am to report ${n}. ${s.d.got?"":ask+" "}${safe}`));return out}
-   await api.amend(n,{place:p?p[0]:text.slice(0,80),f:p?p[1]:D.feederIn(low),note:[p&&s.d.got&&s.d.got!==text?s.d.got:"",p&&words(low)>words(p[0])?text:""].filter(Boolean).join(". ")});if(p)s.st="menu";else s.d.got=text;
-   put(L(`Thank you. The location is added to report ${n}. ${p?"":"If that is not the place, send the street or a landmark. "}${safe}`,`Thank you. We don add the place to report ${n}. ${p?"":"If no be the place be that, send the street or landmark. "}${safe}`));return out}
+   if(!p&&(s.d.got||HOT.test(low))){await api.amend(n,{place:"",f:"",note:words0});put(L(`Thank you. That is added to report ${n}.${part} ${s.d.got?"":ask+" "}${safe}`,`Thank you. We don add am to report ${n}.${part} ${s.d.got?"":ask+" "}${safe}`));return out}
+   await api.amend(n,{place:p?p[0]:text.slice(0,80),f:p?p[1]:D.feederIn(low),note:[p&&s.d.got&&s.d.got!==text?s.d.got:"",(p&&words(low)>words(p[0]))||(!p&&text.length>80)?words0:""].filter(Boolean).join(". ").slice(0,500)});s.q=0;if(p)s.st="menu";else s.d.got=text.slice(0,80);
+   put(L(`Thank you. The location is added to report ${n}.${part} ${p?"":"If that is not the place, send the street or a landmark. "}${safe}`,`Thank you. We don add the place to report ${n}.${part} ${p?"":"If no be the place be that, send the street or landmark. "}${safe}`));return out}
   /* a report number, at any time except while a place is being asked for */
   const m=/^(?:report|check|number|no)?\s*#?\s*(\d{3})\s?(\d{3})$/.exec(low);if(m&&!k){const x=await api.look(+(m[1]+m[2]),s.pg);put(x?`${m[1]}${m[2]}: ${x.t}`:L("I cannot find that number. Check it and send it again.","I no see that number. Check am, send am again."));return out}
   if(!k){if(s.st==="credit"||s.st==="back"){if(YES.test(low))k="y";else if(NO.test(low)||(s.st==="back"&&DARK.test(low)))k="n"}
@@ -66,11 +72,11 @@ const mk=function(api){
    if(k==="n"){const r=await api.report({kind:"still",place:s.d.place||"",f:s.d.f||"",of:s.last,note:`After report ${s.last}`});await api.close(s.last,`Still off, now report ${r.n}`);s.last=r.n;s.told=0;s.st="menu";put(L(`Sorry. The feeder is on, so the fault may be near you. A new report is open: ${r.n}.`,`Sorry o. The feeder don on, so the fault fit dey near you. New report don open: ${r.n}.`));return out}
    put(L("Is your own power back?","Your own light don come?"),YN);return out}
   if(s.st==="more"||s.st==="ask"){put(L("Sorry, I did not understand. Please choose one.","Sorry, I no understand. Abeg choose one."),s.st==="ask"?D.REQS.map((r,i)=>["r"+i,r]):[["news",L("Outage news","Outage news")],["req",L("Make a request","Make request")],["num",L("Check a report","Check report")]]);return out}
-  menu();return out}
+  menu();if(!k)s.p=D.findPlace(low)||0;return out}
  /* the message that goes out when the control room records “Customers told”; o is the outage, r the customer's report */
  function restored(s,o,r,now){s.st="back";s.told=1;s.d={place:r.place,f:r.f};const w=D.when(o.on,now),n=D.pubName(o);return{t:s.pg?`Light don come back for ${n} at ${w}. Your own don come?`:`Power on ${n} came back at ${w}. Is your own power back?`,b:[["y","Yes"],["n","No"]],al:false}}
  return{say,restored,fresh}};
 mk.hot=t=>HOT.test(String(t).toLowerCase());
 /* the part of a long note that tells of the danger */
-mk.part=t=>{const a=D.S(D.hide(String(t||"")),2000),i=a.toLowerCase().search(HOT);return i>110&&a.length>160?"… "+a.slice(i-30,i+125):a.slice(0,160)};return mk;
+mk.part=t=>{const a=D.S(D.hide(String(t||"")),2000),i=a.toLowerCase().search(HOT);return i>300&&a.length>500?"… "+a.slice(i-100,i+390):a.slice(0,500)};return mk;
 function words(t){return D.words(t).length}});

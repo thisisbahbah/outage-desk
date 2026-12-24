@@ -1,0 +1,37 @@
+/* random conversations on four channels, checked three ways.  node seq.mjs folder [runs] [seed]
+   1 every danger message is on a danger report   2 a known place given while the question is open is on that report
+   3 the customer is never told that something was saved or added when it was not */
+import {createHmac} from "node:crypto"; const DIR=process.argv[2],RUNS=+(process.argv[3]||3000); let sd=+(process.argv[4]||7);
+const {handle}=await import(DIR+"/server/desk-server.mjs"); const M=(await import(DIR+"/docs/shared/desk.js")).default,C=(await import(DIR+"/docs/shared/config.js")).default,D=M(C); console.error=()=>{};
+const R=n=>{sd=(sd+0x6D2B79F5)|0;let q=Math.imul(sd^(sd>>>15),1|sd);q=(q+Math.imul(q^(q>>>7),61|q))^q;return Math.floor(((q^(q>>>14))>>>0)/4294967296*n)},P=l=>l[R(l.length)];
+const HOT=["wire don fall","e dey spark","people are hurt","the pole is burning","a wire has fallen","current dey catch people","transformer don blow"],KNOWN=["Cedar Court","Palm Row","Oak Lane","Acacia Market"],UNK=["behind the mosque","by the big church gate","my children are inside","opposite Mama Put","it is getting dark"],OK=["ok","thanks","please","please hurry","yes","no"],DARK=["no light","light no dey"],HI=["hello","help","hi","menu"],LANG=["pidgin","english"];
+const LONG="Please we are begging you to come quickly because there are many small children around here and nobody is watching them, ";
+const env={DESK_KEY:"a-long-desk-key",TELEGRAM_TOKEN:"T",TELEGRAM_SECRET:"S",WA_TOKEN:"W",WA_PHONE_ID:"1",WA_SECRET:"s",PARTNER_KEY:"p-key-123"}; let up=1,tok=0;
+const chat=ch=>{const m=new Map(),store={get:async k=>m.has(k)?structuredClone(m.get(k)):null,set:async(k,v)=>{m.set(k,structuredClone(v))},del:async k=>{m.delete(k)},list:async p=>[...m.keys()].filter(k=>k.startsWith(p))};const c={t:1.8e12+R(1e9),btn:[]};let out;
+ const ctx={store,env,now:()=>c.t,fetch:async(u,o)=>{const j=JSON.parse(o.body);if(/sendMessage/.test(u))out.push({t:j.text,b:((j.reply_markup||{}).inline_keyboard||[]).flat().map(x=>x.callback_data)});else if(/messages/.test(u))out.push({t:(j.text||{}).body||((j.interactive||{}).body||{}).text||"",b:(((j.interactive||{}).action||{}).buttons||[]).map(x=>x.reply.id).concat(((((j.interactive||{}).action||{}).sections||[])[0]||{rows:[]}).rows.map(x=>x.id))});return new Response('{"ok":true}')}},who=5e8+R(4e8),sid="s"+String(who).padStart(24,"a").toLowerCase();
+ const post=(p,b,h={})=>handle(new Request("http://x"+p,{method:"POST",headers:{"x-nf-client-connection-ip":"10."+who,...h},body:JSON.stringify(b)}),ctx);
+ c.desk=()=>D.fold([...m].filter(([k])=>k.startsWith("e/")).map(([,v])=>v));
+ c.send=async x=>{out=[];const text=x.text||"";
+  if(ch==="telegram")await post("/hook/telegram",x.key?{update_id:up++,callback_query:{id:"q",data:x.key,message:{chat:{id:who,type:"private"}}}}:{update_id:up++,[x.edit?"edited_message":"message"]:{chat:{id:who,type:"private"},...(x.photo?{photo:[{}]}:x.pin?{location:{latitude:1.2346,longitude:2.3457}}:{text})}},{"x-telegram-bot-api-secret-token":"S"});
+  else if(ch==="whatsapp"){const b={entry:[{changes:[{value:{messages:[{id:"w"+up++,from:String(who),...(x.key?{type:"interactive",interactive:{button_reply:{id:x.key}}}:x.photo?{type:"image",image:{id:"1"}}:x.pin?{type:"location",location:{latitude:1.2346,longitude:2.3457}}:{type:"text",text:{body:text}})}]}}]}]};await post("/hook/whatsapp",b,{"x-hub-signature-256":"sha256="+createHmac("sha256","s").update(JSON.stringify(b)).digest("hex")})}
+  else{const j=await(await post(ch==="web"?"/api/chat":"/intake/chat",ch==="web"?{sid,text,key:x.key||""}:{ref:sid,text,key:x.key||""},{"x-partner-key":"p-key-123"})).json();out=(j.out||j.messages||[]).map(y=>({t:y.t||y.text,b:(y.b||y.buttons||[]).map(z=>Array.isArray(z)?z[0]:z.key||z.id)}));if(j.error)out=[{t:"ERROR "+j.error,b:[]}]}
+  return out};return c};
+const bad={},ex={};const fail=(w,h)=>{bad[w]=(bad[w]||0)+1;if(!ex[w]||h.length<ex[w].length)ex[w]=[...h]};let runs=0,msgs=0,hotN=0,placeN=0,claims=0;
+for(const ch of ["telegram","whatsapp","web","partner"])for(let r=0;r<RUNS;r++){runs++;const c=chat(ch),h=[],seen=[];let open=null,nums=[];const len=3+R(7);
+ for(let i=0;i<len;i++){msgs++;const w=R(100),id="k"+(++tok);let x,kind;const wait=P([5e3,2e4,3e5,3e5,1.9e6,7e6,4.6e7]);c.t+=R(4)?P([4e3,2e4,3e5]):wait;const gap=R(4);
+  if(w<30){x={text:P(HOT)+" "+id};kind="hot"}else if(w<48){x={text:P(KNOWN)+(R(2)?" "+id:"")};kind="known"}else if(w<58){x={text:P(UNK)+" "+id};kind="unk"}else if(w<61){x={text:LONG+P(UNK)+" "+id};kind="unk"}else if(w<66){x={text:P(OK)};kind="ok"}else if(w<71){x={text:P(DARK)};kind="dark"}else if(w<76){x={text:P(HI)};kind="hi"}else if(w<80){x={text:P(LANG)};kind="lang"}else if(w<84&&nums.length){x={text:String(P(nums))};kind="number"}else if(w<92&&seen.length){x={key:P(seen)};kind="button "+x.key}else if(w<95){x={photo:1};kind="photo"}else if(w<97&&(ch==="telegram"||ch==="whatsapp")){x={pin:1};kind="pin"}else if(ch==="telegram"){x={edit:1,text:R(2)?P(HOT)+" "+id:P(KNOWN)};kind=HOT.some(q=>x.text.startsWith(q))?"hot":"edit"}else{x={text:P(HOT)+" "+id};kind="hot"}
+  const t0=c.t,out=await c.send(x),say=out.map(o=>o.t).join(" / ").replace(/\s+/g," ");for(const o of out)seen.push(...o.b);const s=c.desk();s.rep.forEach(q=>{if(!nums.includes(q.n))nums.push(q.n)});
+  h.push(`${x.key?"["+x.key+"]":x.photo?"(photo)":x.pin?"(pin)":(x.edit?"EDIT ":"")+x.text}  ->  ${say.slice(0,150)}`);const dan=s.rep.filter(q=>q.kind==="danger"),has=(q,v)=>(q.note+" "+q.place).includes(v);
+  if(/^ERROR|Too many/.test(say))fail("0 refused",h);
+  if(kind==="hot"){hotN++;if(!dan.some(q=>has(q,id)))fail("1 danger words on no danger report",h)}
+  const late=open&&t0-open.t>4.32e7; if(late)open=null;
+  if(kind==="known"&&open){placeN++;const p=KNOWN.find(k=>x.text.startsWith(k)),q=s.byR[open.n];if(!q||(q.place!==p&&!has(q,p)))fail("2 place lost after: "+open.why,h);open=null}
+  else if(kind==="hot"){const q=dan.at(-1);if(q&&!KNOWN.includes(q.place)&&!open)open={n:q.n,why:"the question",t:t0}}
+  else if(kind==="button danger"){const q=dan.at(-1);open=KNOWN.includes(q.place)?null:{n:q.n,why:"the question",t:t0}}
+  else if(open){open.t=t0;if(/^button (dark|more|req|num|r\d|p\d)/.test(kind))open=null;else if(kind==="dark"){if(!/Where is it|Where e dey/.test(say))open=null}else if(["hi","lang","photo","number"].includes(kind)||kind.startsWith("button"))open.why=kind}
+  if(kind==="hot"&&open)open.t=t0;
+  const m=/(?:added to report|add am to report|add the place to report) (\d{6})/.exec(say);if(m){claims++;const q=s.byR[+m[1]];if(!q)fail("3 told added, no such report",h);else if(x.pin?!has(q,"Map pin"):!(x.text.includes(id)?has(q,id):has(q,x.text)))fail("3 told added, but the words are not there"+(x.text.length>80?" (long message)":""),h)}
+  for(const m2 of say.matchAll(/(?:as report|number is|number na|Report|report:) (\d{6})/g)){claims++;if(!s.byR[+m2[1]])fail("3 told a number that is not on the desk",h)}
+  if(/location is added|add the place/.test(say)&&kind==="known"){const p=KNOWN.find(k=>x.text.startsWith(k)),q=s.byR[+m[1]];if(q&&q.place!==p)fail("3 told the place was added, the desk shows another",h)}
+ }}
+console.log(`${runs} conversations, ${msgs} messages: ${hotN} danger messages, ${placeN} known places with the question open, ${claims} claims checked`);for(const w of Object.keys(bad).sort())console.log(`\n** ${w}: ${bad[w]} times. Shortest:\n   ${ex[w].join("\n   ")}`);if(!Object.keys(bad).length)console.log("nothing wrong");

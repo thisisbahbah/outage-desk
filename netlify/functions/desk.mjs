@@ -7,5 +7,5 @@ export const blobs = name => { const b = getStore({name, consistency: "strong"})
   list: async prefix => (await b.list({prefix})).blobs.map(x => x.key)}; };
 const store = {}; const open = () => store.s || (store.s = blobs("outage-desk"));
 
-export default req => handle(req, {store: open(), env: process.env, now: Date.now, fetch});
+export default req => handle(req, {store: open(), env: process.env, now: Date.now, fetch, many: true});
 export const config = {path: ["/api/*", "/hook/*", "/intake/*"], rateLimit: {windowSize: 60, windowLimit: 600, aggregateBy: ["ip", "domain"]}};
