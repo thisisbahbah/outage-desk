@@ -34,7 +34,8 @@ async function load(store) {
   read.set(root, have);
   return {keys, have, state: D.fold([...have.values()])};
 }
-async function put(store, e) { await store.set(`e/${pad(e.t)}-${e.id}`, e); return e; }
+/* filed under the time it reached here, so a press that comes late, or from a wrong clock, still goes out to every desk */
+async function put(store, e, at = e.t) { await store.set(`e/${pad(at)}-${e.id}`, e); return e; }
 const event = (k, x, by, now) => { const e = D.clean({id: id(), t: now, by, k, ...x}); if (!e) throw new Error("bad event"); return e; };
 
 /* ---------- what customers may do, whichever channel they come from ---------- */
@@ -127,12 +128,13 @@ export async function handle(req, ctx) {
     if (p === "/api/events") {
       if (!staff) return json({error: "The desk key is needed."}, 401);
       if (m === "GET") { const {keys, have} = await load(store), since = url.searchParams.get("since") || "";
-        /* a late event can carry an earlier time, so the last two minutes are always sent again; the desk ignores what it has */
-        const from = since ? "e/" + pad(Math.max(0, +since.slice(2, 16) - 12e4)) : ""; return json({events: keys.filter(k => k > from).map(k => have.get(k)).filter(Boolean), rev: keys[keys.length - 1] || ""}); }
+        /* two events can be filed in the same moment, so the last two minutes are always sent again; the desk ignores what it has */
+        const from = since ? "e/" + pad(Math.max(0, +since.slice(2, 16) - 12e4)) : ""; return json({events: keys.filter(k => k > from).map(k => have.get(k)).filter(Boolean), rev: keys[keys.length - 1] || "", now: now()}); }
       if (m === "POST") {
-        const {j} = await body(req, 1e6), l = (Array.isArray(j.events) ? j.events : []).slice(0, 500).map(D.clean).filter(Boolean); l.filter(e => e.t >= now() + 10 * D.MIN).forEach((e, i) => { e.t = now() + i; }); /* a clock far ahead: keep the press, with the time it reached here */
-        await Promise.all(l.map(e => put(store, e)));
-        if (l.some(e => e.k === "wipe")) { const w = Math.max(...l.filter(e => e.k === "wipe").map(e => e.t)); for (const k of await store.list("e/")) if (k < "e/" + pad(w)) await store.del(k); for (const k of await store.list("c/")) await store.del(k); }
+        const {j} = await body(req, 1e6), at = now(), old = new Set([...(await load(store)).have.values()].map(e => e.id)), l = (Array.isArray(j.events) ? j.events : []).slice(0, 500).map(D.clean).filter(e => e && !old.has(e.id));
+        D.land(l, at);
+        await Promise.all(l.map(e => put(store, e, at)));
+        if (l.some(e => e.k === "wipe")) { const w = Math.max(...l.filter(e => e.k === "wipe").map(e => e.t)), {keys, have} = await load(store); for (const k of keys) if (have.has(k) && have.get(k).t < w) await store.del(k); for (const k of await store.list("c/")) await store.del(k); }
         if (l.some(e => e.k === "step" && e.s === "told")) await tellAll(cx);
         return json({ok: l.length});
       }
@@ -168,7 +170,7 @@ export async function handle(req, ctx) {
         const yn = v => /^(y|yes|true|1)$/i.test(String(v ?? "").trim()) ? "Yes" : /^(n|no|false|0)$/i.test(String(v ?? "").trim()) ? "No" : "";
         const hot = yn(j.danger) === "Yes" || makeBot(D).hot(`${j.place || ""} ${j.note || ""}`), was = j.number ? (await load(store)).state.byR[+j.number] : null; if (j.number && !was) return json({error: "No report has that number."}, 404);
         /* A note goes on the same report. If it tells of danger, and that report was not a danger, or staff have checked or closed it, or it names another place, a new danger report opens, so staff hear of it and must check it. */
-        if (j.number && (!hot || (was.kind === "danger" && was.done == null && was.seen == null && (!j.place || !was.place || String(j.place).trim().toLowerCase() === was.place.toLowerCase())))) { await c.amend(+j.number, {place: D.S(j.place, 80), f: D.feederIn(D.S(j.place, 80)), note: D.S(j.note, 160)}); return json({number: +j.number}); }
+        if (j.number && (!hot || (was.kind === "danger" && was.done == null && was.seen == null && (!j.place || !was.place || String(j.place).trim().toLowerCase() === was.place.toLowerCase())))) { await c.amend(+j.number, {place: j.place && was.place && String(j.place).trim().toLowerCase() === was.place.toLowerCase() ? "" : D.S(j.place, 80), f: D.feederIn(D.S(j.place, 80)), note: D.S(j.note, 160)}); return json({number: +j.number}); }
         const place = D.S(j.place || (was && was.place) || "", 80), kind = hot ? "danger" : yn(j.credit) === "No" ? "nocredit" : "nopower", r = await c.report({kind, place, f: D.feederIn(place) || (was && !j.place ? was.f : ""), of: +j.number || 0, neigh: yn(j.neighbours) || "Not sure", note: D.S(j.note, 160)}), x = await c.look(r.n);
         const at = /^[\w-]{4,64}$/.test(j.ref || "") && kind !== "nocredit" ? `c/partner/${hash(j.ref)}` : ""; /* the first report stays the one that “power is back” answers */
         if (at && !(was && await store.get(at))) { const s = makeBot(D)({}).fresh("partner"); s.last = r.n; await store.set(at, {s, to: j.ref, out: [], at: now()}); }

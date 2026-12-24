@@ -20,7 +20,7 @@ const curKey=()=>{const o=route.startsWith("desk-o_")&&curO();return o?o.id+D.ne
 /* a danger report makes a sound at the control room */
 let ac=null;document.addEventListener("pointerdown",()=>{if(!ac)try{ac=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}else if(ac.state==="suspended")ac.resume()},{passive:true});
 function ring(){if(!ac)return;[0,.28,.56].forEach(t=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=t===.28?660:880;g.gain.setValueAtTime(.0001,ac.currentTime+t);g.gain.exponentialRampToValueAtTime(.25,ac.currentTime+t+.02);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+t+.24);o.connect(g).connect(ac.destination);o.start(ac.currentTime+t);o.stop(ac.currentTime+t+.26)})}
-onChange=list=>{const d=list.find(e=>e.k==="rep"&&e.kind==="danger"&&now()-e.t<3e5);const m=!d&&list.find(e=>e.k==="add"&&e.by==="Customer"&&S.byR[e.n]&&S.byR[e.n].kind==="danger"&&now()-e.t<3e5);if((d||m)&&/^(desk|reports|setup)/.test(route)){ring();toast(d?`DANGER report: ${d.place||"place not given yet"}`:`Danger report ${m.n} has new details: check it`)}
+onChange=list=>{const hot=e=>{const r=S.byR[e.n];return r&&r.kind==="danger"&&r.done==null&&r.seen==null},d=list.find(e=>e.k==="rep"&&hot(e)),m=!d&&list.find(e=>e.k==="add"&&e.by==="Customer"&&hot(e));if((d||m)&&/^(desk|reports|setup)/.test(route)){ring();toast(d?`DANGER report: ${d.place||"place not given yet"}`:`Danger report ${no6(m.n)} has new details: check it`)}
  if(list.some(e=>e.k==="step"&&e.s==="told"))afterTold();if(cust()===local)news=D.notices(S,now(),pg());if(!(route==="chat"&&typing())||list.length)render()};
 /* a customer who says power is back closes the report; “told” also closes those tied to the outage */
 const ACT={
@@ -34,7 +34,7 @@ const ACT={
  rp(i){RP.id=i;RP.v="";history.replaceState(null,"","#reports-"+i);route="reports-"+i;lastRoute=route;render()},pdf:()=>get("pdf"),xls:()=>get("xls"),csv:()=>get("csv"),share,print:()=>window.print(),
  sample(){if(!unclear())return;merge(sample(now()).filter(e=>!IDS.has(e.id)));toast(`The sample month is in: ${S.out.length} outages and ${S.rep.length} customer reports.`)},
  unsample(){EV=EV.filter(e=>!e.id.startsWith("smp-"));IDS=new Set(EV.map(e=>e.id));keep();news=D.notices(S,now(),pg());render();toast("The sample is out.")},
- wipe(){if(!ask("Clear every outage and report from this desk"+(link.mode?" and from the linked devices":"")+"? This cannot be undone."))return;if(link.mode)add("wipe");else{EV=[];IDS=new Set();keep()}me.mine=[];me.chat=null;ui.cb=0;saveMe();news=[];render();toast("The record is empty.")},
+ wipe(){if(!ask("Clear every outage and report from this desk"+(link.mode?" and from the linked devices":"")+"? This cannot be undone."))return;if(link.mode)add("wipe",{t:Math.min(now(),Math.max(...EV.map(e=>e.t))+1)});else{EV=[];IDS=new Set();keep()}me.mine=[];me.chat=null;ui.cb=0;saveMe();news=[];render();toast("The record is empty.")},
  link:()=>link.start(""),unlink:()=>link.stop(),copy(){navigator.clipboard.writeText(link.address()).then(()=>toast("Copied."),()=>toast("Press and hold the link to copy it."))},sendlink(){navigator.share({title:"Outage desk",url:link.address()}).catch(()=>{})},
  tgstop:()=>tg.stop(),tgforget:()=>tg.stop(true),srvoff(){link.stop();me.key="";saveMe();EV=EV.filter(e=>e.id.startsWith("smp-"));IDS=new Set(EV.map(e=>e.id));keep();render()},
  backup(){save(new File([JSON.stringify({desk:1,co:CFG.co,events:EV})],`${CFG.co} outage desk backup ${D.ymd(now())}.json`,{type:"application/json"}));toast("Backup saved.")}};

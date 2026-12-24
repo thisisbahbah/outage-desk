@@ -47,26 +47,28 @@ const SHAPE={
  note:e=>({x:S(hide(e.x),300)}),
  wipe:()=>({})};
 function clean(e){if(!e||typeof e!=="object"||!SHAPE[e.k]||!/^[\w-]{4,48}$/.test(e.id||"")||!T(e.t))return null;const b=SHAPE[e.k](e);return b?{id:e.id,t:T(e.t),by:S(hide(e.by),40)||"Not named",k:e.k,...b}:null}
+/* presses from a clock that is fast get the time they arrived, in their own order, so nothing waits in the future */
+const land=(l,at)=>{l.filter(e=>e.t>at).sort((a,b)=>a.t-b.t).forEach((e,i)=>{if((e.k==="off"||e.k==="step")&&e.at>at)e.at-=e.t-at;e.t=at+i});return l};
 /* ---------- events in, records out ---------- */
 function fold(list){
- const s={out:[],rep:[],log:[],notes:[]},O={},R={},ids=new Set();
+ const s={out:[],rep:[],log:[],notes:[]},O={},R={},ids=new Set(),ix=new Map(list.map((e,i)=>[e.id,i])); /* the order they reached this device: no clock can change that */
  const ev=[...list].sort((a,b)=>a.t-b.t||(a.id<b.id?-1:a.id>b.id?1:0));let w=-1;ev.forEach((e,i)=>{if(e.k==="wipe")w=i});
  const now=ev.slice(w+1).filter(e=>!ids.has(e.id)&&ids.add(e.id));
  /* outages and reports first, so a step from a phone whose clock runs slow is not lost */
  now.forEach(e=>{
-  if(e.k==="rep"){if(R[e.n])return;const r={...e,seen:null,done:null,how:""};if(e.kind==="nocredit"){r.done=e.t;r.how="No credit, so not a fault"}R[e.n]=r;s.rep.push(r)}
+  if(e.k==="rep"){if(R[e.n])return;const r={...e,i:ix.get(e.id),seen:null,done:null,how:""};if(e.kind==="nocredit"){r.done=e.t;r.how="No credit, so not a fault"}R[e.n]=r;s.rep.push(r)}
   if(e.k==="off"){if(O[e.o])return;const pre=`FLT-${ymd(e.at).replace(/-/g,"")}-${e.f}-`;let n=1;while(s.out.some(x=>x.code===pre+p2(n)))n++;
    const x={id:e.o,code:pre+p2(n),f:e.f,area:e.area,type:e.type,relay:e.relay,off:e.at,sent:null,found:null,clear:null,on:null,told:null,loc:"",cause:e.type==="planned"?"C00":e.type==="supply"?"C12":"",kw:e.kw,cust:e.cust,note:e.note,next:null,gone:"",by:e.by,log:[],fixes:0};
    O[e.o]=x;s.out.push(x);const l={t:e.t,by:e.by,x:"Power off at "+hm(e.at),y:"",o:x.id};s.log.push(l);x.log.push(l)}});
  now.forEach(e=>{
   const o=e.o&&O[e.o],L=(x,y)=>{const l={t:e.t,by:e.by,x,y:y||"",o:o?o.id:""};s.log.push(l);if(o)o.log.push(l)};
   if(e.k==="add"){const r=R[e.n];if(r){if(e.f&&!e.place){r.f=e.f;L(`Danger report ${e.n} is on ${FN[e.f].name} feeder`)}if(e.place){r.place=e.place;r.f=e.f||PF[e.place]||r.f}if(e.note&&!r.note.includes(e.note))r.note=(r.note?r.note.replace(/[.\s]+$/,"")+". ":"")+e.note;
-   if(r.kind==="danger"&&e.by==="Customer"&&(e.place||e.note)){r.more=(r.more||0)+1;r.last=e.t;const od=r.done!=null&&(r.dc==null||r.dc<r.more),os=r.seen!=null&&(r.sc==null||r.sc<r.more);if(od){r.done=null;r.how=""}if(os)r.seen=null;if(od||os){L(`Danger report ${e.n} has new details, so check it again`)}}}return}
+   if(r.kind==="danger"&&e.by==="Customer"&&(e.place||e.note)){r.more=(r.more||0)+1;r.last=e.t;r.i=ix.get(e.id);const od=r.done!=null&&(r.dc==null||r.dc<r.more),os=r.seen!=null&&(r.sc==null||r.sc<r.more);if(od){r.done=null;r.how=""}if(os)r.seen=null;if(od||os){L(`Danger report ${e.n} has new details, so check it again`)}}}return}
   if(e.k==="seen"){const r=R[e.n];if(r&&(r.seen==null||(e.c!=null&&e.c>(r.sc??-1)))){r.seen=e.t;r.sc=e.c;r.seen1=r.seen1??e.t;L(`Danger report ${e.n} checked`)}return}
   if(e.k==="done"){const r=R[e.n];if(r&&(r.done==null||(e.c!=null&&e.c>(r.dc??-1)))){r.done=e.t;r.how=e.how;r.dc=e.c}return}
   if(e.k==="note"){s.notes.push({t:e.t,by:e.by,x:e.x});return L("Note: "+e.x)}
   if(!o)return;
-  if(e.k==="step"){if(o[e.s]!=null)return;o[e.s]=e.at;if(e.s==="on")o.onRec=e.t;if(e.s==="found"){o.loc=e.loc;o.cause=e.cause||o.cause}if(e.s==="on"&&!o.cause&&o.sent==null&&e.at-o.off<cfg.shortMin*MIN)o.cause="C10";return L(`${SN[e.s]} at ${hm(e.at)}`)}
+  if(e.k==="step"){if(o[e.s]!=null)return;o[e.s]=e.at;if(e.s==="clear")o.ci=ix.get(e.id);if(e.s==="on")o.onRec=e.t;if(e.s==="found"){o.loc=e.loc;o.cause=e.cause||o.cause}if(e.s==="on"&&!o.cause&&o.sent==null&&e.at-o.off<cfg.shortMin*MIN)o.cause="C10";return L(`${SN[e.s]} at ${hm(e.at)}`)}
   if(e.k==="fix"){const old=SN[e.f2]?hm(o[e.f2]):o[e.f2];o[e.f2]=e.v;o.fixes++;return L(`${({loc:"Place",cause:"Cause",relay:"Relay",kw:"Load",cust:"Customers"})[e.f2]||SN[e.f2]}: ${e.f2==="cause"?CN[old]||"blank":old||"blank"} changed to ${SN[e.f2]?hm(e.v):e.f2==="cause"?CN[e.v]||e.v:e.v}`,e.why)}
   if(e.k==="next"){o.next=e.at;return L("Next update promised by "+hm(e.at))}
   if(e.k==="gone"){o.gone=e.why||"Recorded by mistake";return L("Record cancelled",e.why)}});
@@ -80,7 +82,7 @@ const nextStep=o=>{if(o.on!=null)return o.told==null?"told":"";if(o.type==="supp
 const evOf=(s,r)=>!r||!r.f||!["nopower","still"].includes(r.kind)?null:s.out.filter(o=>o.f===r.f&&(!o.area||o.area===r.place)&&r.t>=o.off-20*MIN&&(o.on==null||r.t<=o.on||(r.t<=(o.onRec||0)&&r.t-o.on<15*MIN))&&(r.kind!=="still"||o.area)).sort((a,b)=>b.off-a.off)[0]||null;
 const dangers=s=>s.rep.filter(r=>r.kind==="danger"&&r.done==null);
 const crewFirst=(s,o)=>o.type==="safety"||dangers(s).some(r=>r.f===o.f);
-const newDanger=(s,o)=>dangers(s).find(r=>r.f===o.f&&(r.seen==null||(o.clear!=null&&(r.last||r.t)>o.clear)));
+const newDanger=(s,o)=>dangers(s).find(r=>r.f===o.f&&(r.seen==null||(o.clear!=null&&((r.last||r.t)>o.clear||r.i>(o.ci??1/0)))));
 /* why a step may not be recorded yet; "" when it may */
 function why(s,o,k,at,now,d={}){
  if(o[k]!=null)return"That is already recorded.";
@@ -141,4 +143,4 @@ function figures(s,from,to,now){
   saifi:ci/CUSTS,saidi:cm/CUSTS,caidi:ci?cm/ci:0,ci,cm,byF:group(un,o=>FN[o.f].name,o=>kwh(o,now)),byC:group(big,o=>CN[o.cause]||"Not recorded",()=>1),
   send:avg(faults,gap("off","sent")),find:avg(faults,gap("sent","found")),mend:avg(faults,gap("found","on")),rpt:repeats(s,from,to),
   missing:un.filter(o=>gaps(o).length),byCh:group(rep,r=>CH[r.ch],()=>1),byK:group(rep,r=>KIND[r.kind],()=>1),danSee:avg(dan,r=>r.seen1!=null?(r.seen1-r.t)/MIN:null)}}
-return{cfg,MIN,H,DAY,F,FN,PLACES,PF,CUSTS,CAUSES,CN,TYPES,TN,RELAYS,STEPS,SN,CH,KIND,REQS,hm,ymd,day0,dShort,dLong,when,dhm,typed,nf,word,many,span,MON,WD,D,clean,fold,isOff,isOpen,mins,kwh,name,pubName,nextStep,evOf,dangers,newDanger,crewFirst,why,order,clash,gaps,groups,repeats,lookFirst,told,notice,notices,nextUp,words,findPlace,feederIn,fits,figures,sos,hide,S}});
+return{cfg,MIN,H,DAY,F,FN,PLACES,PF,CUSTS,CAUSES,CN,TYPES,TN,RELAYS,STEPS,SN,CH,KIND,REQS,hm,ymd,day0,dShort,dLong,when,dhm,typed,nf,word,many,span,MON,WD,D,clean,land,fold,isOff,isOpen,mins,kwh,name,pubName,nextStep,evOf,dangers,newDanger,crewFirst,why,order,clash,gaps,groups,repeats,lookFirst,told,notice,notices,nextUp,words,findPlace,feederIn,fits,figures,sos,hide,S}});
