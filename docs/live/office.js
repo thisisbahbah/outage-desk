@@ -2,7 +2,7 @@
 const RP={id:"day",v:"",o:""};
 /* the day report opens on today, or on the last day that has an outage */
 const dayV=()=>{const t=D.day0(D.ymd(now()));if(S.out.some(o=>o.off>=t)||!S.out.length)return D.ymd(now());return D.ymd(Math.max(...S.out.map(o=>o.off)))};
-function rep(){if(RP.id==="day"&&!RP.v)RP.v=dayV();const p=RP.id==="one"?{o:RP.o}:RP.id==="shift"?{}:R.period(RP.id==="cust"?(RP.ck||"week"):RP.id,RP.v,now());return R.R[RP.id].make(S,p,now())}
+function rep(){if(RP.id==="day"&&!RP.v)RP.v=dayV();const p=RP.id==="one"?{o:RP.o}:RP.id==="shift"?{}:R.period(RP.id==="cust"?(RP.ck||"week"):RP.id,RP.v,now());const r=R.R[RP.id].make(S,p,now());if(r&&gone())r.act=["This desk had lost its link when this was written, so records from other desks may be missing. Write it again when the link is back.",...r.act||[]];return r}
 function reports(x){const[,id,,o]=/^([a-z]*)(-(.+))?$/.exec(x||"")||[];if(R.R[id]&&(id!==RP.id||(o&&o!==RP.o))){RP.id=id;RP.v="";if(o)RP.o=o}
  const r=rep(),l=[...S.out].sort((a,b)=>b.off-a.off);if(RP.id==="one"&&!S.byO[RP.o]&&l[0])RP.o=l[0].id;const today=D.ymd(now()),k=RP.id==="cust"?(RP.ck||"week"):RP.id;
  return`<div class="wrap"><div class="noprint"><h1>Reports</h1><p class="sub">Written from the record on this device, at the moment you open them.</p><div class="rtabs" role="group" aria-label="Choose a report">${Object.entries(R.R).map(([i,q])=>`<button data-a="rp:${i}" aria-pressed="${RP.id===i}"><b>${q.n}</b><small>${q.say}</small></button>`).join("")}</div>

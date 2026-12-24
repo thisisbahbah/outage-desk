@@ -5,7 +5,7 @@ function toast(t){const o=$(".toast");if(o)o.remove();const e=document.createEle
 function jump(r){if(location.hash!=="#"+r)history.pushState(null,"","#"+r);go()}
 function go(){route=(location.hash.slice(1)||"home");try{route=decodeURIComponent(route)}catch(e){}const j=/^join-([a-z0-9]{16})$/.exec(route);if(j&&CFG.relay!==false){route="home";history.replaceState(null,"","#home");link.start(j[1]);toast("Linking this phone…")}
  if(route!==lastRoute){ui.fx=ui.xerr=null;ui["x-w"]="";ui["s-l"]=ui["s-c"]=""}ui.err="";render();if(route!==lastRoute){scrollTo(0,0);lastRoute=route}if(route==="check"){ui.look=null;lookAll()}}
-function page(){const i=route.indexOf("-"),r=i<0?route:route.slice(0,i),x=i<0?"":route.slice(i+1);return({home,report,check,chat:chatPage,desk:()=>desk(x),reports:()=>reports(x),setup}[r]||home)()}
+function page(){const i=route.indexOf("-"),r=i<0?route:route.slice(0,i),x=i<0?"":route.slice(i+1);const c=r==="desk"||r==="reports"?cut():"";return(c?`<div class="wrap noprint" style="padding-bottom:0">${c}</div>`:"")+({home,report,check,chat:chatPage,desk:()=>desk(x),reports:()=>reports(x),setup}[r]||home)()}
 /* draws the page again, and keeps what someone is typing and where they are */
 /* a page drawn again under someone's finger would lose the press, so drawing waits until the finger is up */
 let press=0,held=false;const free=()=>{press=0;if(held){held=false;render()}};
